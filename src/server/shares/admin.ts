@@ -83,6 +83,13 @@ function toRecipient(row: AdminRecipientRecord): ShareRecipientSummary {
   };
 }
 
+function toIsoOrNull(value: Date | string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
 function toSummary(row: AdminShareRecord): ShareSummary {
   return {
     id: row.id,
@@ -96,7 +103,13 @@ function toSummary(row: AdminShareRecord): ShareSummary {
     photoCount: row.photoCount > 0 ? row.photoCount : null,
     recipientCount: row.recipientCount,
     visits: row.visits,
-    lastVisitAt: row.lastVisitAt ? new Date(row.lastVisitAt).toISOString() : null,
+    uniqueVisitors: row.uniqueVisitors ?? 0,
+    favoritesCount: row.favoritesCount ?? 0,
+    photoViews: row.photoViews ?? 0,
+    downloadsOriginal: row.downloadsOriginal ?? 0,
+    downloadsWeb: row.downloadsWeb ?? 0,
+    lastVisitAt: toIsoOrNull(row.lastVisitAt),
+    revokedAt: toIsoOrNull(row.revokedAt),
     createdAt: row.createdAt.toISOString(),
   };
 }
