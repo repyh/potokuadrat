@@ -109,24 +109,61 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
     expect(detail?.photoCount).toBe(0);
   });
 
-  it("counts views and reports the latest visit", async () => {
-    const shareId = await createShare();
+  it("counts views, photo views, downloads, favorites, and unique visitors across all queries", async () => {
+    const shareId = await createShare({ slug: "analytics-aggregates-probe", mode: "magic_link" });
+    const sessionId = "40000000-0000-4000-8000-000000000010";
     const earlier = new Date(Date.now() - 2 * 60 * 60 * 1000);
     const latest = new Date(Date.now() - 30 * 60 * 1000);
 
     await db.insert(viewEvents).values([
-      { shareId, visitorHash: "visitor-a", createdAt: earlier },
-      { shareId, visitorHash: "visitor-b", createdAt: latest },
+      { shareId, photoId: null, visitorHash: "visitor-a", createdAt: earlier },
+      { shareId, photoId: null, visitorHash: "visitor-b", createdAt: earlier },
+      { shareId, photoId: PHOTO_1, visitorHash: "visitor-a", createdAt: latest },
+      { shareId, photoId: PHOTO_2, visitorHash: "visitor-b", createdAt: earlier },
     ]);
+    await db.insert(downloadEvents).values([
+      { shareId, photoId: PHOTO_1, quality: "original", visitorHash: "visitor-a", createdAt: earlier },
+      { shareId, photoId: null, quality: "original", visitorHash: "visitor-c", createdAt: earlier },
+      { shareId, photoId: PHOTO_2, quality: "web", visitorHash: "visitor-c", createdAt: earlier },
+    ]);
+    await db.execute(sql`
+      INSERT INTO client_sessions (id, share_id, email, expires_at)
+      VALUES (${sessionId}, ${shareId}, 'fav@example.com', now() + interval '1 day')
+    `);
+    await db.execute(sql`
+      INSERT INTO favorites (client_session_id, photo_id)
+      VALUES
+        (${sessionId}, ${PHOTO_1}),
+        (${sessionId}, ${PHOTO_2})
+    `);
+
+    const expected = {
+      visits: 2,
+      photoViews: 2,
+      uniqueVisitors: 3,
+      favoritesCount: 2,
+      downloadsOriginal: 2,
+      downloadsWeb: 1,
+    };
 
     const owned = (await repository.listByAlbum(ALBUM_ID, "user-1")).find(
       (share) => share.id === shareId,
     );
-
-    expect(owned).toMatchObject({ visits: 2 });
+    expect(owned).toMatchObject(expected);
     expect(owned?.lastVisitAt && new Date(owned.lastVisitAt).toISOString()).toBe(
       latest.toISOString(),
     );
+
+    const detail = await repository.findDetail(shareId, "user-1");
+    expect(detail).toMatchObject(expected);
+
+    const listed = await repository.listAll("user-1", {
+      search: "analytics-aggregates-probe",
+      sort: "newest",
+      offset: 0,
+      limit: 10,
+    });
+    expect(listed.rows[0]).toMatchObject(expected);
   });
 
 
@@ -323,10 +360,14 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
     const shareId = await createShare({ slug: reservedSlug });
     const sessionId = "40000000-0000-4000-8000-000000000002";
 
-    await db.insert(viewEvents).values({ shareId, visitorHash: "visitor-revoked" });
-    await db
-      .insert(downloadEvents)
-      .values({ shareId, photoId: PHOTO_1, quality: "original", visitorHash: "visitor-revoked" });
+    await db.insert(viewEvents).values([
+      { shareId, photoId: null, visitorHash: "visitor-revoked" },
+      { shareId, photoId: PHOTO_1, visitorHash: "visitor-revoked-2" },
+    ]);
+    await db.insert(downloadEvents).values([
+      { shareId, photoId: PHOTO_1, quality: "original", visitorHash: "visitor-revoked" },
+      { shareId, photoId: null, quality: "web", visitorHash: "visitor-revoked-3" },
+    ]);
     await db.execute(sql`
       INSERT INTO client_sessions (id, share_id, email, expires_at)
       VALUES (${sessionId}, ${shareId}, 'guest@example.com', now() + interval '1 day')
@@ -340,15 +381,25 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
     await repository.revokeShare(shareId, revokedAt);
     await repository.revokeShare(shareId, new Date("2026-11-26T10:00:00.000Z"));
 
+    const expectedAggregates = {
+      visits: 1,
+      photoViews: 1,
+      uniqueVisitors: 3,
+      favoritesCount: 1,
+      downloadsOriginal: 1,
+      downloadsWeb: 1,
+    };
+
     const detail = await repository.findDetail(shareId, "user-1");
     expect(detail?.revokedAt).toBeInstanceOf(Date);
     expect((detail?.revokedAt as Date).toISOString()).toBe(revokedAt.toISOString());
-    expect(detail?.visits).toBe(1);
+    expect(detail).toMatchObject(expectedAggregates);
 
     const byAlbum = (await repository.listByAlbum(ALBUM_ID, "user-1")).find(
       (row) => row.id === shareId,
     );
     expect((byAlbum?.revokedAt as Date).toISOString()).toBe(revokedAt.toISOString());
+    expect(byAlbum).toMatchObject(expectedAggregates);
 
     const listedAll = await repository.listAll("user-1", {
       search: reservedSlug,
@@ -358,6 +409,7 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
     });
     expect(listedAll.total).toBe(1);
     expect((listedAll.rows[0].revokedAt as Date).toISOString()).toBe(revokedAt.toISOString());
+    expect(listedAll.rows[0]).toMatchObject(expectedAggregates);
 
     const [views] = await db
       .select({ count: sql<number>`count(*)`.mapWith(Number) })
@@ -376,8 +428,8 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
       .from(favorites)
       .where(eq(favorites.clientSessionId, sessionId));
 
-    expect(views.count).toBe(1);
-    expect(downloads.count).toBe(1);
+    expect(views.count).toBe(2);
+    expect(downloads.count).toBe(2);
     expect(sessions.count).toBe(1);
     expect(favoriteRows.count).toBe(1);
 

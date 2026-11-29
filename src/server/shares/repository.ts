@@ -153,6 +153,8 @@ export interface ShareRepository {
 
 type Database = NodePgDatabase<typeof schema>;
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function createDrizzleShareRepository(db: Database): ShareRepository {
   /**
    * Photos a share may expose: the album, not tombstoned, and inside the frozen subset
@@ -267,6 +269,10 @@ export function createDrizzleShareRepository(db: Database): ShareRepository {
     },
 
     async getSharePhoto(share, photoId) {
+      if (!UUID_PATTERN.test(photoId)) {
+        return null;
+      }
+
       const [row] = await db
         .select({
           id: photos.id,

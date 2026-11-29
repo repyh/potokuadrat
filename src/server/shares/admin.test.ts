@@ -33,6 +33,11 @@ const summary: AdminShareRecord = {
   photoCount: 0,
   recipientCount: 0,
   visits: 0,
+  uniqueVisitors: 0,
+  favoritesCount: 0,
+  photoViews: 0,
+  downloadsOriginal: 0,
+  downloadsWeb: 0,
   lastVisitAt: null,
 };
 

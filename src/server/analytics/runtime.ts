@@ -2,20 +2,20 @@ import "server-only";
 
 import { getDb } from "@/server/db/client";
 
-import type { AnalyticsCleanupRepository, ViewEventRepository } from "./repository";
+import type { AnalyticsCleanupRepository, AnalyticsEventRepository } from "./repository";
 import {
   createDrizzleAnalyticsCleanupRepository,
-  createDrizzleViewEventRepository,
+  createDrizzleAnalyticsEventRepository,
 } from "./repository";
 import type { AnalyticsService } from "./service";
 import { createAnalyticsService } from "./service";
 
-let repository: ViewEventRepository | null = null;
+let repository: AnalyticsEventRepository | null = null;
 let cleanupRepository: AnalyticsCleanupRepository | null = null;
 let service: AnalyticsService | null = null;
 
 export function getAnalyticsService(): AnalyticsService {
-  repository ??= createDrizzleViewEventRepository(getDb());
+  repository ??= createDrizzleAnalyticsEventRepository(getDb());
   service ??= createAnalyticsService({ repository });
   return service;
 }

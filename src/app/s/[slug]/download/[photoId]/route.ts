@@ -1,4 +1,5 @@
 import type { DownloadQuality } from "@/contracts/share";
+import { getAnalyticsService } from "@/server/analytics/runtime";
 import { getDriveRuntime } from "@/server/drive";
 import { baseName, makeContentDisposition } from "@/server/drive/download";
 import { isSeedMedia, seedMedia } from "@/server/drive/seed-media";
@@ -59,6 +60,13 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
           "x-content-type-options": "nosniff",
         });
         headers.set("content-length", String(seed.body.length));
+        if (request.method !== "HEAD") {
+          await getAnalyticsService().recordDownload(
+            share.id,
+            { photoId: photo.id, quality },
+            request.headers,
+          );
+        }
         return new Response(request.method === "HEAD" ? null : new Uint8Array(seed.body), {
           status: 200,
           headers,
@@ -91,6 +99,13 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
       "x-content-type-options": "nosniff",
     });
     headers.set("content-length", String(cached.body.length));
+    if (request.method !== "HEAD") {
+      await getAnalyticsService().recordDownload(
+        share.id,
+        { photoId: photo.id, quality },
+        request.headers,
+      );
+    }
 
     return new Response(request.method === "HEAD" ? null : new Uint8Array(cached.body), {
       status: 200,
@@ -128,6 +143,12 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
     await upstream.body.cancel().catch(() => {});
     return new Response(null, { status: 200, headers });
   }
+
+  await getAnalyticsService().recordDownload(
+    share.id,
+    { photoId: photo.id, quality },
+    request.headers,
+  );
 
   return new Response(upstream.body, { status: 200, headers });
 }
