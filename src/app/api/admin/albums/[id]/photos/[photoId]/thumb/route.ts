@@ -4,6 +4,7 @@ import { albumIdSchema } from "@/server/albums/validation";
 import { getDriveRuntime } from "@/server/drive";
 import { isThumbWidth } from "@/server/drive/client";
 import { isSeedMedia, seedMedia } from "@/server/drive/seed-media";
+import { formatThumbError, recordPhotoThumbStatus } from "@/server/photos/thumb-status";
 
 const CACHE_CONTROL = "private, max-age=3600";
 
@@ -73,7 +74,18 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
     );
   } catch (error) {
     console.error("[admin] thumbnail unavailable:", error);
+    await recordPhotoThumbStatus(
+      repository,
+      photo.id,
+      "failed",
+      formatThumbError(error),
+      "[admin]",
+    );
     return Response.json({ error: "Thumbnail unavailable." }, { status: 502 });
+  }
+
+  if (photo.thumbStatus !== "ready") {
+    await recordPhotoThumbStatus(repository, photo.id, "ready", null, "[admin]");
   }
 
   const headers = new Headers({

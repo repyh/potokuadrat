@@ -25,6 +25,7 @@ const share: ShareRecord = {
   albumId: "00000000-0000-4000-8000-000000000001",
   albumSlug: "album",
   albumTitle: "Album",
+  albumStatus: "ready",
   albumBranding: null,
   photographerName: "Owner",
   photoCount: 2,
@@ -46,6 +47,7 @@ function repository(overrides: Partial<ShareRepository> = {}): ShareRepository {
   return {
     findBySlug: vi.fn(async () => share),
     getSharePhoto: vi.fn(async () => null),
+    setPhotoThumbStatus: vi.fn(async () => {}),
     listSharePhotos: vi.fn(async () => ({ rows: [row], total: 1, hasMore: false })),
     listShareArchivePhotos: vi.fn(async () => []),
     consumeRecipient: vi.fn(async () => null),

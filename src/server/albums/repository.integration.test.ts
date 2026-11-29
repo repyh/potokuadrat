@@ -279,6 +279,162 @@ describe.skipIf(!databaseUrl)("album repository", () => {
     expect(visible.map((photo) => photo.id)).not.toContain(reversed[0]);
   });
 
+  it("preserves manual sortIndex on re-index and appends new photos after MAX(sort_index)", async () => {
+    const [folder] = await repository.ensureDriveFolders("user-1", [
+      { driveFolderId: "drive-folder-order", name: "Order", recursive: true },
+    ]);
+    const album = await repository.createAlbum({
+      ownerUserId: "user-1",
+      title: "Manual Order Album",
+      slug: "manual-order-album",
+      folderIds: [folder.id],
+    });
+
+    await repository.upsertPhotos(album.id, [
+      {
+        driveFileId: "order-1",
+        name: "A.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 0,
+      },
+      {
+        driveFileId: "order-2",
+        name: "B.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 1,
+      },
+      {
+        driveFileId: "order-3",
+        name: "C.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 2,
+      },
+    ]);
+
+    const initial = await repository.listAlbumPhotos(album.id);
+    // Reorder manually to: C (0), B (1), A (2).
+    const manualOrder = [initial[2].id, initial[1].id, initial[0].id];
+    await repository.setPhotoOrder(album.id, manualOrder);
+
+    // Tombstone B (sortIndex 1).
+    await repository.markMissingPhotos(album.id, ["order-1", "order-3"]);
+
+    // Re-index returns A, B (reappearing), AA (new), Z (new) while C is absent.
+    // Existing/reappearing photos keep C=0, B=1, A=2; new photos get 3 and 4 sequentially.
+    await repository.upsertPhotos(album.id, [
+      {
+        driveFileId: "order-1",
+        name: "A.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 0,
+      },
+      {
+        driveFileId: "order-aa",
+        name: "AA.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 1,
+      },
+      {
+        driveFileId: "order-2",
+        name: "B.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 2,
+      },
+      {
+        driveFileId: "order-z",
+        name: "Z.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 3,
+      },
+    ]);
+
+    const afterReindex = await repository.listAlbumPhotos(album.id);
+    expect(afterReindex.map((photo) => [photo.name, photo.sortIndex])).toEqual([
+      ["C.jpg", 0],
+      ["B.jpg", 1],
+      ["A.jpg", 2],
+      ["AA.jpg", 3],
+      ["Z.jpg", 4],
+    ]);
+
+    await repository.deleteAlbum(album.id);
+  });
+
+  it("transitions photo thumbStatus and clears error on ready (single and batch)", async () => {
+    const [album] = await repository.listAlbums("user-1");
+    const rows = await db
+      .select({ id: photos.id })
+      .from(photos)
+      .where(eq(photos.albumId, album.id));
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+
+    await repository.setPhotoThumbStatus(rows[0].id, "failed", "Drive 503");
+    const [failedRow] = await db
+      .select({ thumbStatus: photos.thumbStatus, error: photos.error })
+      .from(photos)
+      .where(eq(photos.id, rows[0].id));
+    expect(failedRow).toEqual({ thumbStatus: "failed", error: "Drive 503" });
+
+    await repository.setPhotoThumbStatus(rows[0].id, "ready");
+    const [readyRow] = await db
+      .select({ thumbStatus: photos.thumbStatus, error: photos.error })
+      .from(photos)
+      .where(eq(photos.id, rows[0].id));
+    expect(readyRow).toEqual({ thumbStatus: "ready", error: null });
+
+    await repository.setPhotoThumbStatuses([
+      { photoId: rows[0].id, status: "failed", error: "Batch error" },
+      { photoId: rows[1].id, status: "ready", error: null },
+    ]);
+    const updatedRows = await db
+      .select({ id: photos.id, thumbStatus: photos.thumbStatus, error: photos.error })
+      .from(photos)
+      .where(eq(photos.albumId, album.id));
+    expect(updatedRows.find((row) => row.id === rows[0].id)).toMatchObject({
+      thumbStatus: "failed",
+      error: "Batch error",
+    });
+    expect(updatedRows.find((row) => row.id === rows[1].id)).toMatchObject({
+      thumbStatus: "ready",
+      error: null,
+    });
+  });
+
   it("cascades photos, shares, sessions, and favorites on delete", async () => {
     const [album] = await repository.listAlbums("user-1");
     const [photo] = await db

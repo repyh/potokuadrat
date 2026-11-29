@@ -11,7 +11,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  const album = await getAlbumService().detail(id);
+  const album = await getAlbumService().detail(session.user.id, id);
 
   if (!album) {
     return jsonError(404, "Album not found.");

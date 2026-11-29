@@ -908,4 +908,93 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
       expect(downloadResponse.status).toBe(404);
     });
   });
+
+  describe("failed album shares", () => {
+    it("fails closed across gallery, unlock, favorites, and media routes when the album status is failed", async () => {
+      const unlockResponse = await accessRoute.POST(
+        jsonRequest("http://localhost:3000/api/share/password-share/access", {
+          password: PASSWORD,
+        }),
+        context({ slug: "password-share" }),
+      );
+      const passwordCookie = unlockResponse.headers.get("set-cookie")!.split(";")[0];
+
+      const { hashMagicToken } = await import("@/server/shares/token");
+      const rawToken = "failed-album-magic-token";
+      await db.execute(sql`
+        INSERT INTO share_recipients (share_id, email, token_hash)
+        VALUES (${SHARE_MAGIC}, 'guest@example.com', ${hashMagicToken(rawToken)})
+      `);
+      const magicExchange = await magicRoute.POST(
+        jsonRequest("http://localhost:3000/api/share/magic-share/magic", { token: rawToken }),
+        context({ slug: "magic-share" }),
+      );
+      const magicCookie = magicExchange.headers.get("set-cookie")!.split(";")[0];
+
+      await db.execute(
+        sql`UPDATE albums SET status = 'failed' WHERE id IN (${ALBUM}, ${ALBUM_MEDIA})`,
+      );
+
+      const stateResponse = await shareRoute.GET(
+        new Request("http://localhost:3000/api/share/password-share", {
+          headers: { cookie: passwordCookie },
+        }),
+        context({ slug: "password-share" }),
+      );
+      expect(stateResponse.status).toBe(200);
+      await expect(stateResponse.json()).resolves.toEqual({
+        access: "unavailable",
+        album: null,
+        policy: null,
+        resolvedBranding: null,
+        preview: null,
+      });
+
+      const publicPhotos = await photosRoute.GET(
+        new Request("http://localhost:3000/api/share/public-share/photos"),
+        context({ slug: "public-share" }),
+      );
+      expect(publicPhotos.status).toBe(404);
+
+      const accessRetry = await accessRoute.POST(
+        jsonRequest("http://localhost:3000/api/share/password-share/access", {
+          password: PASSWORD,
+        }),
+        context({ slug: "password-share" }),
+      );
+      expect(accessRetry.status).toBe(404);
+
+      const magicRetry = await magicRoute.POST(
+        jsonRequest("http://localhost:3000/api/share/magic-share/magic", { token: rawToken }),
+        context({ slug: "magic-share" }),
+      );
+      expect(magicRetry.status).toBe(404);
+
+      const favoritesResponse = await favoritesRoute.GET(
+        new Request("http://localhost:3000/api/share/magic-share/favorites", {
+          headers: { cookie: magicCookie },
+        }),
+        context({ slug: "magic-share" }),
+      );
+      expect(favoritesResponse.status).toBe(404);
+
+      const zipResponse = await archiveRoute.GET(
+        new Request("http://localhost:3000/api/share/media-share/download.zip"),
+        context({ slug: "media-share" }),
+      );
+      expect(zipResponse.status).toBe(404);
+
+      const thumbResponse = await thumbRoute.GET(
+        new Request(`http://localhost:3000/s/media-share/thumb/${PHOTO_SEED}`),
+        context({ slug: "media-share", photoId: PHOTO_SEED }),
+      );
+      expect(thumbResponse.status).toBe(404);
+
+      const downloadResponse = await downloadRoute.GET(
+        new Request(`http://localhost:3000/s/media-share/download/${PHOTO_SEED}`),
+        context({ slug: "media-share", photoId: PHOTO_SEED }),
+      );
+      expect(downloadResponse.status).toBe(404);
+    });
+  });
 });

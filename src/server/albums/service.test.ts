@@ -55,6 +55,8 @@ function repository(overrides: Partial<AlbumRepository> = {}): AlbumRepository {
     setCoverPhoto: vi.fn(async () => {}),
     findAlbumPhoto: vi.fn(async () => ({ id: "photo-1" })),
     findAlbumPhotoMedia: vi.fn(async () => null),
+    setPhotoThumbStatus: vi.fn(async () => {}),
+    setPhotoThumbStatuses: vi.fn(async () => {}),
     upsertPhotos: vi.fn(async () => {}),
     markMissingPhotos: vi.fn(async () => 0),
     countProgress: vi.fn(async () => ({
@@ -377,6 +379,34 @@ describe("createAlbumService", () => {
     expect(foreignPhoto.setCoverPhoto).not.toHaveBeenCalled();
 
     expect(await service.setCover("user-2", "album-1", null)).toBeNull();
+  });
+
+  it("returns album detail only for its owner", async () => {
+    const detail = {
+      album: {
+        id: "album-1",
+        slug: "album",
+        title: "Album",
+        status: "ready" as const,
+        coverPhotoId: null,
+        photoCount: 0,
+        readyPhotoCount: 0,
+        shareCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      folders: [],
+      progress: { total: 0, ready: 0, pending: 0, failed: 0, missing: 0 },
+    };
+    const repo = repository({ getAlbumDetail: vi.fn(async () => detail) });
+    const service = makeService(repo);
+
+    expect(await service.detail("user-1", "album-1")).toBe(detail);
+    expect(await service.detail("user-2", "album-1")).toBeNull();
+    expect(repo.getAlbumDetail).toHaveBeenCalledTimes(1);
+
+    const missingService = makeService(repository({ getAlbum: vi.fn(async () => null) }));
+    expect(await missingService.detail("user-1", "album-1")).toBeNull();
   });
 
   it("handles more than two folders", async () => {

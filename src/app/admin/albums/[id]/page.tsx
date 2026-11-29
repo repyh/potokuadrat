@@ -17,7 +17,7 @@ type PageProps = {
 export default async function AdminAlbumDetailPage({ params }: PageProps) {
   const [{ id }, session] = await Promise.all([params, requireAdmin()]);
   const [detail, shares, photosResult] = await Promise.all([
-    getAlbumService().detail(id),
+    getAlbumService().detail(session.user.id, id),
     getShareAdminService().list(session.user.id, id),
     getAlbumService().photos(session.user.id, id),
   ]);

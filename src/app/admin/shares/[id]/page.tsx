@@ -33,7 +33,7 @@ export default async function AdminShareDetailPage({ params }: ShareDetailPagePr
   }
 
   const [albumDetail, albumPhotos, organization] = await Promise.all([
-    getAlbumService().detail(share.albumId),
+    getAlbumService().detail(session.user.id, share.albumId),
     getAlbumService().photos(session.user.id, share.albumId),
     getOrganizationService().get(),
   ]);

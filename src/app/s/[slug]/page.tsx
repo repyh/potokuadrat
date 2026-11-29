@@ -16,7 +16,7 @@ import { ShareAccessGate } from "@/features/share/share-access-gate";
 import { ShareGallery } from "@/features/share/share-gallery";
 import { getAnalyticsService } from "@/server/analytics/runtime";
 import { authorizeShareRequest } from "@/server/shares/access-context";
-import { resolveShareAccess } from "@/server/shares/access";
+import { isShareUnavailable, resolveShareAccess } from "@/server/shares/access";
 import { resolveEffectiveBranding } from "@/server/shares/branding";
 import { listFavorites } from "@/server/shares/favorites";
 import { listShareGallery } from "@/server/shares/gallery";
@@ -43,7 +43,7 @@ export async function generateMetadata({
   await connection();
   const { slug } = await params;
   const share = await getShareRepository().findBySlug(slug);
-  if (!share || share.revokedAt) {
+  if (!share || isShareUnavailable(share)) {
     return { title: "Unavailable — Potokuadrat" };
   }
 
