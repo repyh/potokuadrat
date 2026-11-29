@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { clientSessions, favorites, viewEvents } from "@/server/db/schema";
+import { clientSessions, downloadEvents, favorites, viewEvents } from "@/server/db/schema";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -61,6 +61,7 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
 
   async function createShare(
     overrides: {
+      slug?: string;
       photoIds?: string[] | null;
       albumId?: string;
       mode?: "public" | "password" | "magic_link";
@@ -69,7 +70,7 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
   ) {
     return repository.createShare({
       albumId: overrides.albumId ?? ALBUM_ID,
-      slug: `share-${Math.random().toString(36).slice(2, 10)}`,
+      slug: overrides.slug ?? `share-${Math.random().toString(36).slice(2, 10)}`,
       mode: overrides.mode ?? "public",
       passwordHash: null,
       expiresAt: overrides.expiresAt ?? null,
@@ -207,6 +208,21 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
     expect(foreign.rows[0].albumSlug).toBe("index-probe-foreign");
   });
 
+  it("matches shares.slug case-insensitively in listAll search", async () => {
+    const shareId = await createShare({ slug: "Unique-Wedding-Link" });
+    await createShare({ slug: "other-link" });
+
+    const found = await repository.listAll("user-1", {
+      search: "wedding-link",
+      sort: "newest",
+      offset: 0,
+      limit: 10,
+    });
+
+    expect(found.total).toBe(1);
+    expect(found.rows[0]).toMatchObject({ id: shareId, slug: "Unique-Wedding-Link" });
+  });
+
   it("lists shares only for the album owner", async () => {
     const shareId = await createShare();
 
@@ -300,5 +316,71 @@ describe.skipIf(!databaseUrl)("share admin repository", () => {
     expect(sessions.count).toBe(0);
     expect(favoriteRows.count).toBe(0);
     expect(await repository.findDetail(shareId, "user-1")).toBeNull();
+  });
+
+  it("soft-revokes a share while preserving analytics, sessions, favorites, and slug reservation", async () => {
+    const reservedSlug = "revoked-slug-probe";
+    const shareId = await createShare({ slug: reservedSlug });
+    const sessionId = "40000000-0000-4000-8000-000000000002";
+
+    await db.insert(viewEvents).values({ shareId, visitorHash: "visitor-revoked" });
+    await db
+      .insert(downloadEvents)
+      .values({ shareId, photoId: PHOTO_1, quality: "original", visitorHash: "visitor-revoked" });
+    await db.execute(sql`
+      INSERT INTO client_sessions (id, share_id, email, expires_at)
+      VALUES (${sessionId}, ${shareId}, 'guest@example.com', now() + interval '1 day')
+    `);
+    await db.execute(sql`
+      INSERT INTO favorites (client_session_id, photo_id)
+      VALUES (${sessionId}, ${PHOTO_1})
+    `);
+
+    const revokedAt = new Date("2026-11-25T10:00:00.000Z");
+    await repository.revokeShare(shareId, revokedAt);
+    await repository.revokeShare(shareId, new Date("2026-11-26T10:00:00.000Z"));
+
+    const detail = await repository.findDetail(shareId, "user-1");
+    expect(detail?.revokedAt).toBeInstanceOf(Date);
+    expect((detail?.revokedAt as Date).toISOString()).toBe(revokedAt.toISOString());
+    expect(detail?.visits).toBe(1);
+
+    const byAlbum = (await repository.listByAlbum(ALBUM_ID, "user-1")).find(
+      (row) => row.id === shareId,
+    );
+    expect((byAlbum?.revokedAt as Date).toISOString()).toBe(revokedAt.toISOString());
+
+    const listedAll = await repository.listAll("user-1", {
+      search: reservedSlug,
+      sort: "newest",
+      offset: 0,
+      limit: 10,
+    });
+    expect(listedAll.total).toBe(1);
+    expect((listedAll.rows[0].revokedAt as Date).toISOString()).toBe(revokedAt.toISOString());
+
+    const [views] = await db
+      .select({ count: sql<number>`count(*)`.mapWith(Number) })
+      .from(viewEvents)
+      .where(eq(viewEvents.shareId, shareId));
+    const [downloads] = await db
+      .select({ count: sql<number>`count(*)`.mapWith(Number) })
+      .from(downloadEvents)
+      .where(eq(downloadEvents.shareId, shareId));
+    const [sessions] = await db
+      .select({ count: sql<number>`count(*)`.mapWith(Number) })
+      .from(clientSessions)
+      .where(eq(clientSessions.shareId, shareId));
+    const [favoriteRows] = await db
+      .select({ count: sql<number>`count(*)`.mapWith(Number) })
+      .from(favorites)
+      .where(eq(favorites.clientSessionId, sessionId));
+
+    expect(views.count).toBe(1);
+    expect(downloads.count).toBe(1);
+    expect(sessions.count).toBe(1);
+    expect(favoriteRows.count).toBe(1);
+
+    await expect(createShare({ slug: reservedSlug })).rejects.toThrow();
   });
 });

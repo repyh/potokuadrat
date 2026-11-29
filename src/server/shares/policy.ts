@@ -5,16 +5,20 @@ export type ShareMode = "public" | "password" | "magic_link";
 export interface ShareAccess {
   mode: ShareMode;
   expiresAt: Date | null;
+  revokedAt?: Date | null;
   allowDownload: boolean;
   allowedQualities: readonly DownloadQuality[];
   stripMetadata: boolean | null;
 }
 
-/** A share is active until its expiry passes; a null expiry never expires. */
+/** A share is active until it is revoked or its expiry passes; a null expiry never expires. */
 export function isShareActive(
-  share: Pick<ShareAccess, "expiresAt">,
+  share: Pick<ShareAccess, "expiresAt" | "revokedAt">,
   now: Date = new Date(),
 ): boolean {
+  if (share.revokedAt) {
+    return false;
+  }
   return share.expiresAt === null || share.expiresAt.getTime() > now.getTime();
 }
 

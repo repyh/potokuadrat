@@ -25,6 +25,17 @@ export async function GET(request: Request, { params }: Context): Promise<Respon
   const authorization = await authorizeShareRequest(repository, request, share);
   const access = resolveShareAccess(share, new Date(), authorization.authorized);
 
+  if (access === "unavailable") {
+    const body: GalleryState = {
+      access,
+      album: null,
+      policy: null,
+      resolvedBranding: null,
+      preview: null,
+    };
+    return Response.json(body, { headers: { "cache-control": "no-store" } });
+  }
+
   const resolvedBranding = resolveEffectiveBranding({
     share: share.shareBranding,
     album: share.albumBranding,

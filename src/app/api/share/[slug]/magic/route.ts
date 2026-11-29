@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { accessErrorMessage, statusForAccess } from "@/server/shares/access";
 import { isShareActive } from "@/server/shares/policy";
 import {
   createShareCookieValue,
@@ -25,6 +26,12 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
 
   if (!share) {
     return Response.json({ error: "Share not found." }, { status: 404 });
+  }
+  if (share.revokedAt) {
+    return Response.json(
+      { error: accessErrorMessage("unavailable") },
+      { status: statusForAccess("unavailable") },
+    );
   }
   if (!isShareActive(share)) {
     return Response.json({ error: "Share expired." }, { status: 410 });

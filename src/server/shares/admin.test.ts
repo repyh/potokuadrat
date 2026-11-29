@@ -65,6 +65,7 @@ function repository(overrides: Partial<ShareAdminRepository> = {}): ShareAdminRe
     findDetail: vi.fn(async () => detailRow()),
     createShare: vi.fn(async () => SHARE_ID),
     updateShare: vi.fn(async () => {}),
+    revokeShare: vi.fn(async () => {}),
     deleteShare: vi.fn(async () => {}),
     photoIdsInAlbum: vi.fn(async (_albumId, ids) => ids),
     listRecipients: vi.fn(async () => []),
@@ -359,6 +360,29 @@ describe("update", () => {
       ShareNotFoundError,
     );
   });
+
+  it("refuses to modify a revoked share", async () => {
+    const { service, repo } = build({
+      findOwnedShare: vi.fn(async () => ({
+        albumId: ALBUM_ID,
+        slug: summary.slug,
+        mode: "magic_link" as const,
+        hasPassword: false,
+        revokedAt: now,
+      })),
+    });
+
+    await expect(
+      service.update("user-1", SHARE_ID, { allowDownload: false }),
+    ).rejects.toBeInstanceOf(ShareValidationError);
+    await expect(
+      service.addRecipient("user-1", SHARE_ID, "guest@example.com"),
+    ).rejects.toBeInstanceOf(ShareValidationError);
+    await expect(
+      service.reissueMagicLink("user-1", SHARE_ID, recipient.id),
+    ).rejects.toBeInstanceOf(ShareValidationError);
+    expect(repo.updateShare).not.toHaveBeenCalled();
+  });
 });
 
 describe("recipients", () => {
@@ -415,13 +439,30 @@ describe("recipients", () => {
 });
 
 describe("remove", () => {
-  it("deletes an owned share and reports a missing one", async () => {
+  it("soft-revokes an owned share and reports a missing one", async () => {
     const { service, repo } = build();
 
     expect(await service.remove("user-1", SHARE_ID)).toBe(true);
-    expect(repo.deleteShare).toHaveBeenCalledWith(SHARE_ID);
+    expect(repo.revokeShare).toHaveBeenCalledWith(SHARE_ID, now);
+    expect(repo.deleteShare).not.toHaveBeenCalled();
 
     const { service: foreign } = build({ findOwnedShare: vi.fn(async () => null) });
     expect(await foreign.remove("user-1", SHARE_ID)).toBe(false);
+  });
+
+  it("is idempotent when the share is already revoked", async () => {
+    const { service, repo } = build({
+      findOwnedShare: vi.fn(async () => ({
+        albumId: ALBUM_ID,
+        slug: summary.slug,
+        mode: summary.mode,
+        hasPassword: false,
+        revokedAt: new Date("2026-11-14T10:00:00Z"),
+      })),
+    });
+
+    expect(await service.remove("user-1", SHARE_ID)).toBe(true);
+    expect(repo.revokeShare).not.toHaveBeenCalled();
+    expect(repo.deleteShare).not.toHaveBeenCalled();
   });
 });
