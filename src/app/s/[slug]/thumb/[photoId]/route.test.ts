@@ -55,6 +55,7 @@ function makeShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
     mode: "public",
     passwordHash: null,
     expiresAt: null,
+    revokedAt: null,
     allowDownload: true,
     allowedQualities: ["original", "web"],
     stripMetadata: null,
