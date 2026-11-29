@@ -147,6 +147,37 @@ describe.skipIf(!databaseUrl)("share repository", () => {
     expect(await repository.findClientSession("20000000-0000-4000-8000-000000000099", session.id)).toBeNull();
   });
 
+  it("rotates an existing recipient token by email and returns null for unknown addresses", async () => {
+    await db.execute(sql`
+      INSERT INTO share_recipients (share_id, email, token_hash, used_at)
+      VALUES (${SHARE_WHOLE}, 'rotate@example.com', 'old-token-hash', now())
+    `);
+
+    const rotated = await repository.rotateRecipientTokenByEmail(
+      SHARE_WHOLE,
+      "ROTATE@EXAMPLE.COM",
+      "new-token-hash",
+      new Date(Date.now() + 60 * 60 * 1000),
+    );
+    expect(rotated).toMatchObject({ email: "rotate@example.com" });
+
+    // Old token cannot be consumed; rotated token is fresh and consumable once.
+    expect(await repository.consumeRecipient(SHARE_WHOLE, "old-token-hash")).toBeNull();
+    expect(await repository.consumeRecipient(SHARE_WHOLE, "new-token-hash")).toMatchObject({
+      email: "rotate@example.com",
+    });
+
+    // Unknown email returns null and never inserts a new recipient.
+    expect(
+      await repository.rotateRecipientTokenByEmail(
+        SHARE_WHOLE,
+        "nobody@example.com",
+        "unused-hash",
+        new Date(Date.now() + 60 * 60 * 1000),
+      ),
+    ).toBeNull();
+  });
+
 
   it("pages the gallery and hides tombstoned and foreign photos", async () => {
     const share = await repository.findBySlug("whole");

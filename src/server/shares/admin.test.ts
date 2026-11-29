@@ -10,6 +10,7 @@ import {
   ShareNotFoundError,
   ShareValidationError,
   createShareAdminService,
+  type ShareAdminDeps,
 } from "./admin";
 
 const now = new Date("2026-11-15T10:00:00Z");
@@ -76,7 +77,10 @@ function repository(overrides: Partial<ShareAdminRepository> = {}): ShareAdminRe
   };
 }
 
-function build(overrides: Partial<ShareAdminRepository> = {}) {
+function build(
+  overrides: Partial<ShareAdminRepository> = {},
+  depOverrides: Partial<Pick<ShareAdminDeps, "onMagicLinkIssued">> = {},
+) {
   const repo = repository(overrides);
   const hashPassword = vi.fn(async (password: string) => `hash:${password}`);
   const service = createShareAdminService({
@@ -84,6 +88,7 @@ function build(overrides: Partial<ShareAdminRepository> = {}) {
     hashPassword,
     baseUrl: () => "https://gallery.test/",
     now: () => now,
+    ...depOverrides,
   });
 
   return { repo, service, hashPassword };
@@ -435,6 +440,85 @@ describe("recipients", () => {
 
     const { service: foreign } = build({ findOwnedShare: vi.fn(async () => null) });
     expect(await foreign.removeRecipient("user-1", SHARE_ID, recipient.id)).toBe(false);
+  });
+
+  it("invokes onMagicLinkIssued on create, addRecipient, and reissueMagicLink", async () => {
+    const onMagicLinkIssued = vi.fn(async () => {});
+    const { service } = build(
+      {
+        findDetail: vi.fn(async () => detailRow({ mode: "magic_link", slug: "share-slug" })),
+        findOwnedShare: vi.fn(async () => ({
+          albumId: ALBUM_ID,
+          slug: "share-slug",
+          mode: "magic_link" as const,
+          hasPassword: false,
+        })),
+      },
+      { onMagicLinkIssued },
+    );
+
+    const created = await service.create("user-1", ALBUM_ID, {
+      mode: "magic_link",
+      recipients: ["first@example.com"],
+    });
+    const added = await service.addRecipient("user-1", SHARE_ID, "second@example.com");
+    const reissued = await service.reissueMagicLink("user-1", SHARE_ID, recipient.id);
+
+    expect(onMagicLinkIssued).toHaveBeenCalledTimes(3);
+    expect(onMagicLinkIssued).toHaveBeenNthCalledWith(1, {
+      shareId: SHARE_ID,
+      slug: "share-slug",
+      link: created.links[0],
+    });
+    expect(onMagicLinkIssued).toHaveBeenNthCalledWith(2, {
+      shareId: SHARE_ID,
+      slug: "share-slug",
+      link: added,
+    });
+    expect(onMagicLinkIssued).toHaveBeenNthCalledWith(3, {
+      shareId: SHARE_ID,
+      slug: "share-slug",
+      link: reissued,
+    });
+  });
+
+  it("still returns copyable links if onMagicLinkIssued throws and redacts tokens from logs", async () => {
+    const onMagicLinkIssued = vi.fn(async ({ link }) => {
+      throw new Error(`queue down for ${link.url} password=secret-pass`);
+    });
+    const { service, repo } = build(
+      {
+        findDetail: vi.fn(async () => detailRow({ mode: "magic_link", slug: "share-slug" })),
+        findOwnedShare: vi.fn(async () => ({
+          albumId: ALBUM_ID,
+          slug: "share-slug",
+          mode: "magic_link" as const,
+          hasPassword: false,
+        })),
+      },
+      { onMagicLinkIssued },
+    );
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const created = await service.create("user-1", ALBUM_ID, {
+        mode: "magic_link",
+        recipients: ["guest@example.com"],
+      });
+      const reissued = await service.reissueMagicLink("user-1", SHARE_ID, recipient.id);
+
+      expect(created.links).toHaveLength(1);
+      expect(created.links[0].url).toContain("/s/share-slug?token=");
+      expect(reissued.url).toContain("/s/share-slug?token=");
+      expect(repo.deleteShare).not.toHaveBeenCalled();
+
+      const logged = errorSpy.mock.calls.map((args) => args.join(" ")).join("\n");
+      expect(logged).not.toContain("secret-pass");
+      expect(logged).not.toContain(created.links[0].url.split("token=")[1]);
+      expect(logged).not.toContain(reissued.url.split("token=")[1]);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 

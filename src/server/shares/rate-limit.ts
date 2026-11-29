@@ -41,7 +41,17 @@ export const passwordAttemptLimiter = createRateLimiter({ windowMs: 60_000, max:
 /** Ten magic-link exchanges per minute per share and client. */
 export const magicAttemptLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
 
+/** Five magic-link email requests per minute per share and client IP. */
+export const magicRequestIpLimiter = createRateLimiter({ windowMs: 60_000, max: 5 });
+
+/** Three magic-link email requests per minute per share and normalized email. */
+export const magicRequestEmailLimiter = createRateLimiter({ windowMs: 60_000, max: 3 });
+
 export function clientKey(request: Request, shareId: string): string {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return `${shareId}:${forwarded || "local"}`;
+}
+
+export function recipientKey(shareId: string, email: string): string {
+  return `${shareId}:${email.trim().toLowerCase()}`;
 }

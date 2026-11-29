@@ -69,9 +69,15 @@ describe.skipIf(!databaseUrl)("background jobs integration", () => {
     const {
       CLEANUP_CRON,
       CLEANUP_JOB,
+      enqueueSendInvite,
+      enqueueSendMagicLink,
+      enqueueSendShareEmail,
       enqueueWarmThumbnails,
       ensureQueues,
       registerWorkers,
+      SEND_INVITE_JOB,
+      SEND_MAGIC_LINK_JOB,
+      SEND_SHARE_EMAIL_JOB,
       WARM_THUMBNAILS_JOB,
     } = await import("./index");
     const { warmAlbumThumbnails } = await import("@/server/albums/warm");
@@ -122,6 +128,30 @@ describe.skipIf(!databaseUrl)("background jobs integration", () => {
     expect(queued).toHaveLength(1);
     await boss.deleteQueuedJobs(WARM_THUMBNAILS_JOB);
 
+    // Mail queues use policy: "standard" so concurrent recipients are never coalesced.
+    await enqueueSendMagicLink(
+      { to: "one@example.com", url: "https://gallery.test/s/slug?token=tok1" },
+      boss,
+    );
+    await enqueueSendMagicLink(
+      { to: "two@example.com", url: "https://gallery.test/s/slug?token=tok2" },
+      boss,
+    );
+    await enqueueSendShareEmail(
+      { to: "three@example.com", url: "https://gallery.test/s/slug", albumTitle: "Jobs Album" },
+      boss,
+    );
+    await enqueueSendInvite(
+      { to: "four@example.com", inviteUrl: "https://gallery.test/invite?token=inv1", role: "member" },
+      boss,
+    );
+    expect(await boss.findJobs(SEND_MAGIC_LINK_JOB, { queued: true })).toHaveLength(2);
+    expect(await boss.findJobs(SEND_SHARE_EMAIL_JOB, { queued: true })).toHaveLength(1);
+    expect(await boss.findJobs(SEND_INVITE_JOB, { queued: true })).toHaveLength(1);
+    await boss.deleteQueuedJobs(SEND_MAGIC_LINK_JOB);
+    await boss.deleteQueuedJobs(SEND_SHARE_EMAIL_JOB);
+    await boss.deleteQueuedJobs(SEND_INVITE_JOB);
+
     const cache = createThumbnailCache({
       dir: cacheDir,
       maxFiles: 1,
@@ -146,6 +176,9 @@ describe.skipIf(!databaseUrl)("background jobs integration", () => {
           analytics: analyticsCleanup,
           enforceCacheLimits: () => cache.enforceLimits(),
         }),
+      sendMagicLink: vi.fn(async () => ({ sent: true as const, messageId: "<ml>" })),
+      sendShareEmail: vi.fn(async () => ({ sent: true as const, messageId: "<sh>" })),
+      sendInvite: vi.fn(async () => ({ sent: true as const, messageId: "<inv>" })),
     };
 
     // Registering workers twice must stay idempotent and keep one cleanup schedule.

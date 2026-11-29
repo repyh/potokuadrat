@@ -21,6 +21,7 @@ type ShareRoute = typeof import("@/app/api/share/[slug]/route");
 type PhotosRoute = typeof import("@/app/api/share/[slug]/photos/route");
 type AccessRoute = typeof import("@/app/api/share/[slug]/access/route");
 type MagicRoute = typeof import("@/app/api/share/[slug]/magic/route");
+type MagicRequestRoute = typeof import("@/app/api/share/[slug]/magic/request/route");
 type FavoritesRoute = typeof import("@/app/api/share/[slug]/favorites/route");
 type FavoriteRoute = typeof import("@/app/api/share/[slug]/favorites/[photoId]/route");
 type ArchiveRoute = typeof import("@/app/api/share/[slug]/download.zip/route");
@@ -33,6 +34,7 @@ let shareRoute: ShareRoute;
 let photosRoute: PhotosRoute;
 let accessRoute: AccessRoute;
 let magicRoute: MagicRoute;
+let magicRequestRoute: MagicRequestRoute;
 let favoritesRoute: FavoritesRoute;
 let favoriteRoute: FavoriteRoute;
 let archiveRoute: ArchiveRoute;
@@ -166,6 +168,7 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
     photosRoute = await import("@/app/api/share/[slug]/photos/route");
     accessRoute = await import("@/app/api/share/[slug]/access/route");
     magicRoute = await import("@/app/api/share/[slug]/magic/route");
+    magicRequestRoute = await import("@/app/api/share/[slug]/magic/request/route");
     favoritesRoute = await import("@/app/api/share/[slug]/favorites/route");
     favoriteRoute = await import("@/app/api/share/[slug]/favorites/[photoId]/route");
     archiveRoute = await import("@/app/api/share/[slug]/download.zip/route");
@@ -526,6 +529,97 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
         context({ slug: "magic-share" }),
       );
       expect(second.status).toBe(401);
+    });
+  });
+
+  describe("POST /api/share/[slug]/magic/request", () => {
+    it("rejects non-magic-link shares, unknown slugs, and invalid emails", async () => {
+      const unknown = await magicRequestRoute.POST(
+        jsonRequest(
+          "http://localhost:3000/api/share/nope/magic/request",
+          { email: "guest@example.com" },
+          { headers: { "x-forwarded-for": "198.51.100.41" } },
+        ),
+        context({ slug: "nope" }),
+      );
+      expect(unknown.status).toBe(404);
+
+      const nonMagic = await magicRequestRoute.POST(
+        jsonRequest(
+          "http://localhost:3000/api/share/public-share/magic/request",
+          { email: "guest@example.com" },
+          { headers: { "x-forwarded-for": "198.51.100.42" } },
+        ),
+        context({ slug: "public-share" }),
+      );
+      expect(nonMagic.status).toBe(400);
+
+      const invalidEmail = await magicRequestRoute.POST(
+        jsonRequest(
+          "http://localhost:3000/api/share/magic-share/magic/request",
+          { email: "not-valid" },
+          { headers: { "x-forwarded-for": "198.51.100.43" } },
+        ),
+        context({ slug: "magic-share" }),
+      );
+      expect(invalidEmail.status).toBe(400);
+    });
+
+    it("returns identical manual-delivery responses without SMTP and enforces rate limits", async () => {
+      const previousHost = process.env.SMTP_HOST;
+      delete process.env.SMTP_HOST;
+
+      try {
+        await db.execute(sql`
+          INSERT INTO share_recipients (share_id, email, token_hash)
+          VALUES (${SHARE_MAGIC}, 'guest@example.com', 'existing-token-hash')
+        `);
+
+        const known = await magicRequestRoute.POST(
+          jsonRequest(
+            "http://localhost:3000/api/share/magic-share/magic/request",
+            { email: "guest@example.com" },
+            { headers: { "x-forwarded-for": "198.51.100.51" } },
+          ),
+          context({ slug: "magic-share" }),
+        );
+        const unknown = await magicRequestRoute.POST(
+          jsonRequest(
+            "http://localhost:3000/api/share/magic-share/magic/request",
+            { email: "stranger@example.com" },
+            { headers: { "x-forwarded-for": "198.51.100.52" } },
+          ),
+          context({ slug: "magic-share" }),
+        );
+
+        expect(known.status).toBe(200);
+        expect(unknown.status).toBe(200);
+        const knownBody = await known.json();
+        const unknownBody = await unknown.json();
+        expect(knownBody).toEqual(unknownBody);
+        expect(knownBody).toMatchObject({ accepted: true, delivery: "manual" });
+
+        // Fourth request for the same email hits the per-email limiter.
+        const statuses: number[] = [];
+        for (let i = 0; i < 4; i += 1) {
+          const res = await magicRequestRoute.POST(
+            jsonRequest(
+              "http://localhost:3000/api/share/magic-share/magic/request",
+              { email: "ratelimit@example.com" },
+              { headers: { "x-forwarded-for": `198.51.100.${60 + i}` } },
+            ),
+            context({ slug: "magic-share" }),
+          );
+          statuses.push(res.status);
+        }
+        expect(statuses).toEqual([200, 200, 200, 429]);
+      } finally {
+        if (previousHost === undefined) {
+          delete process.env.SMTP_HOST;
+        } else {
+          process.env.SMTP_HOST = previousHost;
+        }
+      }
     });
   });
 

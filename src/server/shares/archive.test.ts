@@ -55,6 +55,7 @@ function repository(overrides: Partial<ShareRepository> = {}): ShareRepository {
     listSharePhotos: vi.fn(async () => ({ rows: [], total: 0, hasMore: false })),
     listShareArchivePhotos: vi.fn(async () => [photo()]),
     consumeRecipient: vi.fn(async () => null),
+    rotateRecipientTokenByEmail: vi.fn(async () => null),
     createClientSession: vi.fn(async () => ({
       id: "session-1",
       email: "guest@example.com",

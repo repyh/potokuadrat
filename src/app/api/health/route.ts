@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 
 import { pingDatabase } from "@/server/db/client";
+import { isSmtpConfigured } from "@/server/mail/config";
 
 /**
  * Liveness and readiness in one endpoint, for a container orchestrator or a load
@@ -23,17 +24,19 @@ import { pingDatabase } from "@/server/db/client";
 export async function GET(): Promise<Response> {
   await connection();
 
+  const smtpConfigured = isSmtpConfigured();
+
   try {
     await pingDatabase();
   } catch {
     return Response.json(
-      { status: "unavailable", database: "down" },
+      { status: "unavailable", database: "down", smtpConfigured },
       { status: 503, headers: { "cache-control": "no-store" } },
     );
   }
 
   return Response.json(
-    { status: "ok", database: "up" },
+    { status: "ok", database: "up", smtpConfigured },
     { status: 200, headers: { "cache-control": "no-store" } },
   );
 }
