@@ -176,7 +176,45 @@ describe("list and detail", () => {
 
     const shares = await service.list("user-1", ALBUM_ID);
 
-    expect(shares[0]).toMatchObject({ visits: 0, lastVisitAt: null });
+    expect(shares[0]).toMatchObject({
+      visits: 0,
+      uniqueVisitors: 0,
+      favoritesCount: 0,
+      photoViews: 0,
+      downloadsOriginal: 0,
+      downloadsWeb: 0,
+      lastVisitAt: null,
+      revokedAt: null,
+    });
+  });
+
+  it("maps analytics breakdown counters and revokedAt when present", async () => {
+    const { service } = build({
+      listByAlbum: vi.fn(async () => [
+        {
+          ...summary,
+          visits: 15,
+          uniqueVisitors: 4,
+          favoritesCount: 7,
+          photoViews: 42,
+          downloadsOriginal: 2,
+          downloadsWeb: 5,
+          revokedAt: new Date("2026-11-21T12:00:00Z"),
+        },
+      ]),
+    });
+
+    const shares = await service.list("user-1", ALBUM_ID);
+
+    expect(shares[0]).toMatchObject({
+      visits: 15,
+      uniqueVisitors: 4,
+      favoritesCount: 7,
+      photoViews: 42,
+      downloadsOriginal: 2,
+      downloadsWeb: 5,
+      revokedAt: "2026-11-21T12:00:00.000Z",
+    });
   });
 
   it("returns null for a share that is not owned", async () => {

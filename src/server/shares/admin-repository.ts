@@ -32,6 +32,12 @@ export interface AdminShareRecord {
   visits: number;
   /** Raw aggregate value; Postgres returns timestamptz as text for `max()`. */
   lastVisitAt: string | null;
+  uniqueVisitors?: number;
+  favoritesCount?: number;
+  photoViews?: number;
+  downloadsOriginal?: number;
+  downloadsWeb?: number;
+  revokedAt?: Date | string | null;
 }
 
 export interface AdminRecipientRecord {

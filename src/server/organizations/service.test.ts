@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { OrganizationRecord, OrganizationRepository } from "./repository";
 import { createOrganizationService } from "./service";
@@ -25,7 +25,18 @@ function repository(overrides: Partial<OrganizationRepository> = {}): Organizati
 }
 
 describe("organization service", () => {
-  it("returns the stored settings with ISO timestamps", async () => {
+  const originalRetention = process.env.ANALYTICS_RETENTION_MONTHS;
+
+  afterEach(() => {
+    if (originalRetention === undefined) {
+      delete process.env.ANALYTICS_RETENTION_MONTHS;
+    } else {
+      process.env.ANALYTICS_RETENTION_MONTHS = originalRetention;
+    }
+  });
+
+  it("returns the stored settings with ISO timestamps and default retention", async () => {
+    delete process.env.ANALYTICS_RETENTION_MONTHS;
     const service = createOrganizationService({ repository: repository() });
 
     expect(await service.get()).toEqual({
@@ -35,8 +46,21 @@ describe("organization service", () => {
       accent: "#3366ff",
       footerEnabled: true,
       stripMetadata: true,
+      analyticsRetentionMonths: 12,
       updatedAt: now.toISOString(),
     });
+  });
+
+  it("parses positive ANALYTICS_RETENTION_MONTHS and falls back to 12 on invalid values", async () => {
+    const service = createOrganizationService({ repository: repository() });
+
+    process.env.ANALYTICS_RETENTION_MONTHS = " 24 ";
+    expect((await service.get()).analyticsRetentionMonths).toBe(24);
+
+    for (const invalid of ["", "0", "-6", "12months", "3.5", "abc"]) {
+      process.env.ANALYTICS_RETENTION_MONTHS = invalid;
+      expect((await service.get()).analyticsRetentionMonths, invalid).toBe(12);
+    }
   });
 
   it("creates the default organization when none exists", async () => {

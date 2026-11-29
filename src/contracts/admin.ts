@@ -89,11 +89,14 @@ export interface SetAlbumCoverInput {
 export interface OrganizationSettings {
   name: string;
   title: string | null;
+  /** Upload-only local path (`/api/branding/logo/...`), not an external URL; null when unset. */
   logo: string | null;
   accent: string | null;
   footerEnabled: boolean;
   /** Default metadata policy; a share may override it. */
   stripMetadata: boolean;
+  /** Retention window for view/download analytics events, in months. */
+  analyticsRetentionMonths: number;
   /** ISO 8601. */
   updatedAt: string;
 }
@@ -101,6 +104,7 @@ export interface OrganizationSettings {
 export interface OrganizationSettingsInput {
   name: string;
   title?: string | null;
+  /** Local uploaded path (`/api/branding/logo/...`) or `null` to clear. */
   logo?: string | null;
   accent?: string | null;
   footerEnabled?: boolean;

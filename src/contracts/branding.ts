@@ -4,9 +4,24 @@
  */
 export interface BrandingOverride {
   title?: string;
+  /** Upload-only local path (`/api/branding/logo/...`), not an external URL. */
   logo?: string;
   accent?: string;
   welcomeMessage?: string;
+}
+
+export const LOCAL_BRANDING_LOGO_PREFIX = "/api/branding/logo/";
+
+/**
+ * Matches uploaded local branding logo paths served by `/api/branding/logo/[filename]`.
+ * External URLs are intentionally disallowed.
+ */
+export const LOCAL_BRANDING_LOGO_PATTERN =
+  /^\/api\/branding\/logo\/[0-9a-f-]+\.(png|jpg|webp)$/i;
+
+/** Returns true when `value` is a valid upload-only local branding logo path. */
+export function isLocalBrandingLogoPath(value: string): boolean {
+  return LOCAL_BRANDING_LOGO_PATTERN.test(value);
 }
 
 export interface AccentPreset {
@@ -30,6 +45,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
  */
 export interface ResolvedBranding {
   title: string;
+  /** Upload-only local path (`/api/branding/logo/...`), not an external URL; null when unset. */
   logo: string | null;
   accent: string | null;
   welcomeMessage: string | null;

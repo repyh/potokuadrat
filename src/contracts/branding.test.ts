@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCENT_PRESETS } from "./branding";
+import {
+  ACCENT_PRESETS,
+  LOCAL_BRANDING_LOGO_PATTERN,
+  LOCAL_BRANDING_LOGO_PREFIX,
+  isLocalBrandingLogoPath,
+} from "./branding";
 
 const INK = "#183c34";
 
@@ -31,6 +36,38 @@ describe("ACCENT_PRESETS", () => {
   it("uses six-digit hex colors", () => {
     for (const preset of ACCENT_PRESETS) {
       expect(preset.hex).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+});
+
+describe("isLocalBrandingLogoPath", () => {
+  it("accepts uploaded local png, jpg, and webp paths", () => {
+    expect(LOCAL_BRANDING_LOGO_PREFIX).toBe("/api/branding/logo/");
+    expect(
+      isLocalBrandingLogoPath("/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png"),
+    ).toBe(true);
+    expect(isLocalBrandingLogoPath("/api/branding/logo/abc123-def.jpg")).toBe(true);
+    expect(isLocalBrandingLogoPath("/api/branding/logo/abc123-def.WEBP")).toBe(true);
+    expect(
+      LOCAL_BRANDING_LOGO_PATTERN.test(
+        "/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.webp",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects external URLs, traversal, SVG, and arbitrary paths", () => {
+    for (const value of [
+      "",
+      "https://example.com/logo.png",
+      "http://example.com/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png",
+      "//cdn.example.com/logo.png",
+      "/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.svg",
+      "/api/branding/logo/../secret.png",
+      "/api/branding/logo/nested/file.png",
+      "/other/path/logo.png",
+      "data:image/png;base64,iVBORw0KGgo=",
+    ]) {
+      expect(isLocalBrandingLogoPath(value), value).toBe(false);
     }
   });
 });

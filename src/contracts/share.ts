@@ -17,6 +17,10 @@ export type DownloadScope = (typeof DOWNLOAD_SCOPES)[number];
 /**
  * Everything the gallery page needs to decide what to render. Access rules are
  * resolved on the server; the UI never compares expiry or policy itself.
+ *
+ * When `access` is `"magic_link_required"`, submitting `POST /api/share/:slug/magic/request`
+ * returns `MagicLinkRequestResponse`, which transitions the gate UI locally to the
+ * `magic_link_sent` confirmation state without altering server `GalleryAccess`.
  */
 export const GALLERY_ACCESS = [
   "ok",
@@ -103,8 +107,20 @@ export interface ShareSummary {
   recipientCount: number;
   /** Page views recorded for this link. */
   visits: number;
+  /** Distinct visitors recorded for this link. */
+  uniqueVisitors: number;
+  /** Photos favorited across sessions on this link. */
+  favoritesCount: number;
+  /** Lightbox / individual photo views recorded for this link. */
+  photoViews: number;
+  /** Original-quality downloads recorded for this link. */
+  downloadsOriginal: number;
+  /** Web-quality downloads recorded for this link. */
+  downloadsWeb: number;
   /** ISO 8601 of the most recent view; null when the link was never opened. */
   lastVisitAt: string | null;
+  /** ISO 8601 when the share was revoked early; null while active. */
+  revokedAt: string | null;
   createdAt: string;
 }
 
@@ -192,6 +208,26 @@ export interface IssuedMagicLink {
   url: string;
   /** ISO 8601. */
   expiresAt: string;
+}
+
+export const MAGIC_LINK_DELIVERIES = ["email", "manual"] as const;
+export type MagicLinkDelivery = (typeof MAGIC_LINK_DELIVERIES)[number];
+
+/** Request body for `POST /api/share/:slug/magic/request`. */
+export interface MagicLinkRequestInput {
+  email: string;
+}
+
+/** Response from `POST /api/share/:slug/magic/request` (C6 `magic_link_sent` step). */
+export interface MagicLinkRequestResponse {
+  accepted: true;
+  delivery: MagicLinkDelivery;
+  message: string;
+}
+
+/** Response from `POST /api/share/:slug/photos/:photoId/view`. */
+export interface RecordPhotoViewResponse {
+  recorded: boolean;
 }
 
 export interface DownloadRequest {
