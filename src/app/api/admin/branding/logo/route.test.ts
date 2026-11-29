@@ -4,10 +4,10 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const getAdminSessionMock = vi.fn();
+const requireApiAdminMock = vi.fn();
 
 vi.mock("@/server/auth/api", () => ({
-  getAdminSession: (...args: unknown[]) => getAdminSessionMock(...args),
+  requireApiAdmin: (...args: unknown[]) => requireApiAdminMock(...args),
 }));
 
 import { POST } from "./route";
@@ -26,18 +26,39 @@ describe("admin branding logo upload route", () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  it("rejects unauthenticated requests", async () => {
-    getAdminSessionMock.mockResolvedValue(null);
+  it("rejects unauthenticated requests with 401 and members with 403", async () => {
+    requireApiAdminMock.mockResolvedValueOnce({
+      ok: false,
+      response: Response.json({ error: "Unauthorized." }, { status: 401 }),
+    });
 
     const form = new FormData();
     form.append("file", new File(["abc"], "logo.png", { type: "image/png" }));
-    const res = await POST(new Request("https://example.test/api/admin/branding/logo", { method: "POST", body: form }));
+    const unauthRes = await POST(
+      new Request("https://example.test/api/admin/branding/logo", { method: "POST", body: form }),
+    );
+    expect(unauthRes.status).toBe(401);
 
-    expect(res.status).toBe(401);
+    requireApiAdminMock.mockResolvedValueOnce({
+      ok: false,
+      response: Response.json({ error: "Forbidden." }, { status: 403 }),
+    });
+    const memberForm = new FormData();
+    memberForm.append("file", new File(["abc"], "logo.png", { type: "image/png" }));
+    const memberRes = await POST(
+      new Request("https://example.test/api/admin/branding/logo", {
+        method: "POST",
+        body: memberForm,
+      }),
+    );
+    expect(memberRes.status).toBe(403);
   });
 
   it("validates MIME type and writes valid PNG logos locally", async () => {
-    getAdminSessionMock.mockResolvedValue({ user: { id: "user-1" } });
+    requireApiAdminMock.mockResolvedValue({
+      ok: true,
+      session: { user: { id: "user-1", role: "admin" } },
+    });
 
     const badForm = new FormData();
     badForm.append("file", new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }));

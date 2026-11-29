@@ -3,9 +3,11 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import type { UserRole } from "@/contracts/team";
+
 import { getAuth } from "./auth";
 
-export type AppRole = "admin" | "member";
+export type AppRole = UserRole;
 
 export interface AppSession {
   user: {
@@ -28,12 +30,17 @@ export async function getSession(): Promise<AppSession | null> {
     return null;
   }
 
+  const rawUser = session.user as { role?: string; disabledAt?: Date | string | null };
+  if (rawUser.disabledAt !== null && rawUser.disabledAt !== undefined) {
+    return null;
+  }
+
   return {
     user: {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
-      role: (session.user as { role?: string }).role === "admin" ? "admin" : "member",
+      role: rawUser.role === "admin" ? "admin" : "member",
     },
     session: {
       id: session.session.id,
@@ -53,7 +60,7 @@ export async function requireUser(): Promise<AppSession> {
 export async function requireAdmin(): Promise<AppSession> {
   const session = await requireUser();
   if (session.user.role !== "admin") {
-    redirect("/login");
+    redirect("/admin");
   }
   return session;
 }

@@ -1,22 +1,25 @@
-import { getAdminSession, jsonError } from "@/server/auth/api";
+import { requireApiUser } from "@/server/auth/api";
 import { getAlbumService } from "@/server/albums/runtime";
 import { AlbumValidationError } from "@/server/albums/service";
 import { createAlbumSchema } from "@/server/albums/validation";
 
 export async function GET(): Promise<Response> {
-  const session = await getAdminSession();
-  if (!session) {
-    return jsonError(401, "Unauthorized.");
+  const auth = await requireApiUser();
+  if (!auth.ok) {
+    return auth.response;
   }
 
-  const albums = await getAlbumService().list(session.user.id);
+  const albums = await getAlbumService().list({
+    userId: auth.session.user.id,
+    role: auth.session.user.role,
+  });
   return Response.json({ albums });
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await getAdminSession();
-  if (!session) {
-    return jsonError(401, "Unauthorized.");
+  const auth = await requireApiUser();
+  if (!auth.ok) {
+    return auth.response;
   }
 
   let payload: unknown;
@@ -35,7 +38,10 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const album = await getAlbumService().create(session.user.id, parsed.data);
+    const album = await getAlbumService().create(
+      { userId: auth.session.user.id, role: auth.session.user.role },
+      parsed.data,
+    );
     return Response.json({ ok: true, data: album }, { status: 201 });
   } catch (error) {
     if (error instanceof AlbumValidationError) {

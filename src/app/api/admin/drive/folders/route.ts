@@ -1,11 +1,11 @@
 import type { DriveFoldersResponse } from "@/contracts/admin";
-import { getAdminSession, jsonError } from "@/server/auth/api";
+import { jsonError, requireApiAdmin } from "@/server/auth/api";
 import { listDriveFolderOptions } from "@/server/drive/folders";
 
 export async function GET(): Promise<Response> {
-  const session = await getAdminSession();
-  if (!session) {
-    return jsonError(401, "Unauthorized.");
+  const auth = await requireApiAdmin();
+  if (!auth.ok) {
+    return auth.response;
   }
 
   const listing = await listDriveFolderOptions();

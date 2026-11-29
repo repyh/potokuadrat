@@ -11,8 +11,12 @@ import type {
   ShareListResponse,
   UpdateShareInput,
 } from "@/contracts/share";
-import { getAdminSession } from "@/server/auth/api";
-import { ShareNotFoundError, ShareValidationError } from "@/server/shares/admin";
+import { getAuthenticatedSession } from "@/server/auth/api";
+import {
+  ShareNotFoundError,
+  ShareValidationError,
+  type ShareActor,
+} from "@/server/shares/admin";
 import { getShareAdminService } from "@/server/shares/runtime";
 import {
   albumIdSchema,
@@ -58,16 +62,16 @@ function refreshAlbumPages(shareId?: string): void {
   }
 }
 
-async function adminUserId(): Promise<string | null> {
-  const session = await getAdminSession();
-  return session?.user.id ?? null;
+async function currentActor(): Promise<ShareActor | null> {
+  const session = await getAuthenticatedSession();
+  return session ? { userId: session.user.id, role: session.user.role } : null;
 }
 
 export async function listAlbumSharesAction(
   albumId: string,
 ): Promise<ActionResult<ShareListResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -77,7 +81,7 @@ export async function listAlbumSharesAction(
   }
 
   try {
-    const shares = await getShareAdminService().list(userId, parsed.data);
+    const shares = await getShareAdminService().list(actor, parsed.data);
     return { ok: true, data: { shares } };
   } catch (error) {
     return failed(error);
@@ -88,8 +92,8 @@ export async function createShareAction(
   albumId: string,
   input: CreateShareInput,
 ): Promise<ActionResult<CreateShareResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -104,7 +108,7 @@ export async function createShareAction(
   }
 
   try {
-    const result = await getShareAdminService().create(userId, parsedAlbum.data, parsed.data);
+    const result = await getShareAdminService().create(actor, parsedAlbum.data, parsed.data);
     refreshAlbumPages();
     return { ok: true, data: { share: result.share, links: result.links } };
   } catch (error) {
@@ -116,8 +120,8 @@ export async function updateShareAction(
   shareId: string,
   input: UpdateShareInput,
 ): Promise<ActionResult<ShareDetailResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -132,7 +136,7 @@ export async function updateShareAction(
   }
 
   try {
-    const share = await getShareAdminService().update(userId, parsedId.data, parsed.data);
+    const share = await getShareAdminService().update(actor, parsedId.data, parsed.data);
     refreshAlbumPages(parsedId.data);
     return { ok: true, data: { share } };
   } catch (error) {
@@ -143,8 +147,8 @@ export async function updateShareAction(
 export async function deleteShareAction(
   shareId: string,
 ): Promise<ActionResult<{ shareId: string }>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -154,7 +158,7 @@ export async function deleteShareAction(
   }
 
   try {
-    const removed = await getShareAdminService().remove(userId, parsed.data);
+    const removed = await getShareAdminService().remove(actor, parsed.data);
     if (!removed) {
       return notFound("Share not found.");
     }
@@ -169,8 +173,8 @@ export async function setSharePhotosAction(
   shareId: string,
   photoIds: string[] | null,
 ): Promise<ActionResult<ShareDetailResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -186,7 +190,7 @@ export async function setSharePhotosAction(
 
   try {
     const share = await getShareAdminService().setPhotos(
-      userId,
+      actor,
       parsedId.data,
       parsedPhotos.data,
     );
@@ -201,8 +205,8 @@ export async function addShareRecipientAction(
   shareId: string,
   email: string,
 ): Promise<ActionResult<IssuedMagicLink>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -218,7 +222,7 @@ export async function addShareRecipientAction(
 
   try {
     const link = await getShareAdminService().addRecipient(
-      userId,
+      actor,
       parsedId.data,
       parsedEmail.data,
     );
@@ -233,8 +237,8 @@ export async function removeShareRecipientAction(
   shareId: string,
   recipientId: string,
 ): Promise<ActionResult<{ recipientId: string }>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -249,7 +253,7 @@ export async function removeShareRecipientAction(
 
   try {
     const removed = await getShareAdminService().removeRecipient(
-      userId,
+      actor,
       parsedShare.data,
       parsedRecipient.data,
     );
@@ -267,8 +271,8 @@ export async function reissueMagicLinkAction(
   shareId: string,
   recipientId: string,
 ): Promise<ActionResult<IssuedMagicLink>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -283,7 +287,7 @@ export async function reissueMagicLinkAction(
 
   try {
     const link = await getShareAdminService().reissueMagicLink(
-      userId,
+      actor,
       parsedShare.data,
       parsedRecipient.data,
     );

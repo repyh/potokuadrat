@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { AlbumDetailView } from "@/features/admin/album-detail-view";
 import { getAlbumService } from "@/server/albums/runtime";
-import { requireAdmin } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { getShareAdminService } from "@/server/shares/runtime";
 
 export const metadata: Metadata = {
@@ -15,14 +15,20 @@ type PageProps = {
 };
 
 export default async function AdminAlbumDetailPage({ params }: PageProps) {
-  const [{ id }, session] = await Promise.all([params, requireAdmin()]);
-  const [detail, shares, photosResult] = await Promise.all([
-    getAlbumService().detail(session.user.id, id),
-    getShareAdminService().list(session.user.id, id),
-    getAlbumService().photos(session.user.id, id),
+  const [{ id }, session] = await Promise.all([params, requireUser()]);
+  const actor = { userId: session.user.id, role: session.user.role };
+
+  const detail = await getAlbumService().detail(actor, id);
+  if (!detail) {
+    notFound();
+  }
+
+  const [shares, photosResult] = await Promise.all([
+    getShareAdminService().list(actor, id),
+    getAlbumService().photos(actor, id),
   ]);
 
-  if (!detail || !photosResult) {
+  if (!photosResult) {
     notFound();
   }
 

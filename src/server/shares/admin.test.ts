@@ -555,3 +555,31 @@ describe("remove", () => {
     expect(repo.deleteShare).not.toHaveBeenCalled();
   });
 });
+
+describe("role-based scoping", () => {
+  it("passes null owner scope for admins and userId for members", async () => {
+    const { service, repo } = build();
+    const admin = { userId: "admin-1", role: "admin" as const };
+    const member = { userId: "member-1", role: "member" as const };
+
+    await service.list(admin, ALBUM_ID);
+    expect(repo.albumOwnedBy).toHaveBeenLastCalledWith(ALBUM_ID, null);
+    expect(repo.listByAlbum).toHaveBeenLastCalledWith(ALBUM_ID, null);
+
+    await service.list(member, ALBUM_ID);
+    expect(repo.albumOwnedBy).toHaveBeenLastCalledWith(ALBUM_ID, "member-1");
+    expect(repo.listByAlbum).toHaveBeenLastCalledWith(ALBUM_ID, "member-1");
+
+    await service.listAll(admin, {});
+    expect(repo.listAll).toHaveBeenLastCalledWith(null, expect.any(Object));
+
+    await service.listAll(member, {});
+    expect(repo.listAll).toHaveBeenLastCalledWith("member-1", expect.any(Object));
+
+    await service.detail(admin, SHARE_ID);
+    expect(repo.findDetail).toHaveBeenLastCalledWith(SHARE_ID, null);
+
+    await service.detail(member, SHARE_ID);
+    expect(repo.findDetail).toHaveBeenLastCalledWith(SHARE_ID, "member-1");
+  });
+});

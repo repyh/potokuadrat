@@ -10,6 +10,7 @@ import type {
   ShareSummary,
   UpdateShareInput,
 } from "@/contracts/share";
+import type { UserRole } from "@/contracts/team";
 
 import { redactMailError } from "@/server/mail/redact";
 
@@ -57,27 +58,36 @@ export interface CreateShareResult {
   links: IssuedMagicLink[];
 }
 
+export type ShareActor = string | { userId: string; role: UserRole };
+
+function ownerScopeFor(actor: ShareActor): string | null {
+  if (typeof actor === "string") {
+    return actor;
+  }
+  return actor.role === "admin" ? null : actor.userId;
+}
+
 export interface ShareAdminService {
-  list(ownerUserId: string, albumId: string): Promise<ShareSummary[]>;
-  /** Cross-album index for the organizer; clamps page and limit. */
-  listAll(ownerUserId: string, query?: ShareIndexQuery): Promise<ShareIndexPage>;
-  detail(ownerUserId: string, shareId: string): Promise<ShareDetail | null>;
-  create(ownerUserId: string, albumId: string, input: CreateShareInput): Promise<CreateShareResult>;
-  update(ownerUserId: string, shareId: string, input: UpdateShareInput): Promise<ShareDetail>;
-  remove(ownerUserId: string, shareId: string): Promise<boolean>;
+  list(actor: ShareActor, albumId: string): Promise<ShareSummary[]>;
+  /** Cross-album index for the caller (all shares for admin, owned only for member); clamps page and limit. */
+  listAll(actor: ShareActor, query?: ShareIndexQuery): Promise<ShareIndexPage>;
+  detail(actor: ShareActor, shareId: string): Promise<ShareDetail | null>;
+  create(actor: ShareActor, albumId: string, input: CreateShareInput): Promise<CreateShareResult>;
+  update(actor: ShareActor, shareId: string, input: UpdateShareInput): Promise<ShareDetail>;
+  remove(actor: ShareActor, shareId: string): Promise<boolean>;
   setPhotos(
-    ownerUserId: string,
+    actor: ShareActor,
     shareId: string,
     photoIds: string[] | null,
   ): Promise<ShareDetail>;
-  addRecipient(ownerUserId: string, shareId: string, email: string): Promise<IssuedMagicLink>;
+  addRecipient(actor: ShareActor, shareId: string, email: string): Promise<IssuedMagicLink>;
   removeRecipient(
-    ownerUserId: string,
+    actor: ShareActor,
     shareId: string,
     recipientId: string,
   ): Promise<boolean>;
   reissueMagicLink(
-    ownerUserId: string,
+    actor: ShareActor,
     shareId: string,
     recipientId: string,
   ): Promise<IssuedMagicLink>;
@@ -205,11 +215,12 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
   }
 
   async function updateShare(
-    ownerUserId: string,
+    actor: ShareActor,
     shareId: string,
     input: UpdateShareInput,
   ): Promise<ShareDetail> {
-    const owned = await deps.repository.findOwnedShare(shareId, ownerUserId);
+    const scope = ownerScopeFor(actor);
+    const owned = await deps.repository.findOwnedShare(shareId, scope);
     if (!owned) {
       throw new ShareNotFoundError();
     }
@@ -240,7 +251,7 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       photoIds,
     });
 
-    const detail = await deps.repository.findDetail(shareId, ownerUserId);
+    const detail = await deps.repository.findDetail(shareId, scope);
     if (!detail) {
       throw new ShareNotFoundError();
     }
@@ -248,22 +259,24 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
   }
 
   return {
-    async list(ownerUserId, albumId) {
-      const owned = await deps.repository.albumOwnedBy(albumId, ownerUserId);
+    async list(actor, albumId) {
+      const scope = ownerScopeFor(actor);
+      const owned = await deps.repository.albumOwnedBy(albumId, scope);
       if (!owned) {
         throw new ShareNotFoundError("Album not found.");
       }
 
-      const rows = await deps.repository.listByAlbum(albumId, ownerUserId);
+      const rows = await deps.repository.listByAlbum(albumId, scope);
       return rows.map(toSummary);
     },
 
-    async listAll(ownerUserId, query = {}) {
+    async listAll(actor, query = {}) {
+      const scope = ownerScopeFor(actor);
       const page = Math.max(1, Math.trunc(query.page ?? 1));
       const limit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
       const sort = query.sort === "expiring" ? "expiring" : "newest";
 
-      const { rows, total } = await deps.repository.listAll(ownerUserId, {
+      const { rows, total } = await deps.repository.listAll(scope, {
         mode: query.mode,
         expired: query.expired,
         search: query.search,
@@ -284,13 +297,14 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       };
     },
 
-    async detail(ownerUserId, shareId) {
-      const row = await deps.repository.findDetail(shareId, ownerUserId);
+    async detail(actor, shareId) {
+      const row = await deps.repository.findDetail(shareId, ownerScopeFor(actor));
       return row ? toDetail(row) : null;
     },
 
-    async create(ownerUserId, albumId, input) {
-      const owned = await deps.repository.albumOwnedBy(albumId, ownerUserId);
+    async create(actor, albumId, input) {
+      const scope = ownerScopeFor(actor);
+      const owned = await deps.repository.albumOwnedBy(albumId, scope);
       if (!owned) {
         throw new ShareNotFoundError("Album not found.");
       }
@@ -316,7 +330,7 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       });
 
       try {
-        const detail = await deps.repository.findDetail(shareId, ownerUserId);
+        const detail = await deps.repository.findDetail(shareId, scope);
         if (!detail) {
           throw new ShareNotFoundError();
         }
@@ -337,9 +351,8 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       }
     },
 
-
-    async remove(ownerUserId, shareId) {
-      const owned = await deps.repository.findOwnedShare(shareId, ownerUserId);
+    async remove(actor, shareId) {
+      const owned = await deps.repository.findOwnedShare(shareId, ownerScopeFor(actor));
       if (!owned) {
         return false;
       }
@@ -352,12 +365,12 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
 
     update: updateShare,
 
-    async setPhotos(ownerUserId, shareId, photoIds) {
-      return updateShare(ownerUserId, shareId, { photoIds });
+    async setPhotos(actor, shareId, photoIds) {
+      return updateShare(actor, shareId, { photoIds });
     },
 
-    async addRecipient(ownerUserId, shareId, email) {
-      const owned = await deps.repository.findOwnedShare(shareId, ownerUserId);
+    async addRecipient(actor, shareId, email) {
+      const owned = await deps.repository.findOwnedShare(shareId, ownerScopeFor(actor));
       if (!owned) {
         throw new ShareNotFoundError();
       }
@@ -371,8 +384,8 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       return issueLink(shareId, owned.slug, email);
     },
 
-    async removeRecipient(ownerUserId, shareId, recipientId) {
-      const owned = await deps.repository.findOwnedShare(shareId, ownerUserId);
+    async removeRecipient(actor, shareId, recipientId) {
+      const owned = await deps.repository.findOwnedShare(shareId, ownerScopeFor(actor));
       if (!owned) {
         return false;
       }
@@ -381,8 +394,8 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       return true;
     },
 
-    async reissueMagicLink(ownerUserId, shareId, recipientId) {
-      const owned = await deps.repository.findOwnedShare(shareId, ownerUserId);
+    async reissueMagicLink(actor, shareId, recipientId) {
+      const owned = await deps.repository.findOwnedShare(shareId, ownerScopeFor(actor));
       if (!owned) {
         throw new ShareNotFoundError();
       }

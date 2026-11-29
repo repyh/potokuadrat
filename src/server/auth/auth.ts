@@ -1,7 +1,8 @@
 import "server-only";
 
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 
@@ -46,16 +47,38 @@ export function createAuth() {
           // Clients may never set their own role.
           input: false,
         },
+        disabledAt: {
+          type: "date",
+          required: false,
+          input: false,
+        },
       },
     },
     databaseHooks: {
       user: {
         create: {
           // Potokuadrat has no public sign-up: only the first-run setup may create a
-          // user. Invitations will get their own admin-guarded path.
+          // user. Invitations use their own transactional admin-guarded path.
           before: async () => {
             const [row] = await getDb().select({ value: count() }).from(users);
             return Number(row?.value ?? 0) === 0;
+          },
+        },
+      },
+      session: {
+        create: {
+          // Disabled accounts may never open a new session.
+          before: async (session) => {
+            const [row] = await getDb()
+              .select({ disabledAt: users.disabledAt })
+              .from(users)
+              .where(eq(users.id, session.userId))
+              .limit(1);
+            if (!row || row.disabledAt !== null) {
+              throw new APIError("FORBIDDEN", {
+                message: "This account has been disabled.",
+              });
+            }
           },
         },
       },

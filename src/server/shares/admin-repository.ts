@@ -107,12 +107,13 @@ export interface OwnedShareRecord {
 }
 
 export interface ShareAdminRepository {
-  albumOwnedBy(albumId: string, ownerUserId: string): Promise<boolean>;
-  findOwnedShare(shareId: string, ownerUserId: string): Promise<OwnedShareRecord | null>;
-  listByAlbum(albumId: string, ownerUserId: string): Promise<AdminShareRecord[]>;
-  /** Every share the organizer owns, with album title and slug, filtered and paged. */
-  listAll(ownerUserId: string, filter: ShareIndexFilter): Promise<AdminShareIndexResult>;
-  findDetail(shareId: string, ownerUserId: string): Promise<AdminShareDetailRecord | null>;
+  /** Pass `null` for `ownerUserId` to check album existence without owner restriction (admin view). */
+  albumOwnedBy(albumId: string, ownerUserId: string | null): Promise<boolean>;
+  findOwnedShare(shareId: string, ownerUserId: string | null): Promise<OwnedShareRecord | null>;
+  listByAlbum(albumId: string, ownerUserId: string | null): Promise<AdminShareRecord[]>;
+  /** Every share accessible to the caller (all shares when `ownerUserId` is null), filtered and paged. */
+  listAll(ownerUserId: string | null, filter: ShareIndexFilter): Promise<AdminShareIndexResult>;
+  findDetail(shareId: string, ownerUserId: string | null): Promise<AdminShareDetailRecord | null>;
   createShare(record: CreateShareRecord): Promise<string>;
   updateShare(shareId: string, patch: UpdateShareRecord): Promise<void>;
   revokeShare(shareId: string, revokedAt?: Date): Promise<void>;
@@ -206,16 +207,24 @@ export function createDrizzleShareAdminRepository(db: Database): ShareAdminRepos
 
   return {
     async albumOwnedBy(albumId, ownerUserId) {
+      const where = ownerUserId
+        ? and(eq(albums.id, albumId), eq(albums.ownerUserId, ownerUserId))
+        : eq(albums.id, albumId);
+
       const [row] = await db
         .select({ id: albums.id })
         .from(albums)
-        .where(and(eq(albums.id, albumId), eq(albums.ownerUserId, ownerUserId)))
+        .where(where)
         .limit(1);
 
       return Boolean(row);
     },
 
     async findOwnedShare(shareId, ownerUserId) {
+      const where = ownerUserId
+        ? and(eq(shares.id, shareId), eq(albums.ownerUserId, ownerUserId))
+        : eq(shares.id, shareId);
+
       const [row] = await db
         .select({
           albumId: shares.albumId,
@@ -226,23 +235,27 @@ export function createDrizzleShareAdminRepository(db: Database): ShareAdminRepos
         })
         .from(shares)
         .innerJoin(albums, eq(shares.albumId, albums.id))
-        .where(and(eq(shares.id, shareId), eq(albums.ownerUserId, ownerUserId)))
+        .where(where)
         .limit(1);
 
       return row ?? null;
     },
 
     async listByAlbum(albumId, ownerUserId) {
+      const where = ownerUserId
+        ? and(eq(shares.albumId, albumId), eq(albums.ownerUserId, ownerUserId))
+        : eq(shares.albumId, albumId);
+
       return db
         .select(shareColumns)
         .from(shares)
         .innerJoin(albums, eq(shares.albumId, albums.id))
-        .where(and(eq(shares.albumId, albumId), eq(albums.ownerUserId, ownerUserId)))
+        .where(where)
         .orderBy(desc(shares.createdAt));
     },
 
     async listAll(ownerUserId, filter) {
-      const conditions = [eq(albums.ownerUserId, ownerUserId)];
+      const conditions = ownerUserId ? [eq(albums.ownerUserId, ownerUserId)] : [];
 
       if (filter.mode) {
         conditions.push(eq(shares.mode, filter.mode));
@@ -266,41 +279,47 @@ export function createDrizzleShareAdminRepository(db: Database): ShareAdminRepos
         );
       }
 
-      const where = and(...conditions);
+      const where = conditions.length > 0 ? and(...conditions) : undefined;
       const order =
         filter.sort === "expiring"
           ? [sql`${shares.expiresAt} asc nulls last`, desc(shares.id)]
           : [desc(shares.createdAt), desc(shares.id)];
 
+      const rowsQuery = db
+        .select({
+          ...shareColumns,
+          albumTitle: albums.title,
+          albumSlug: albums.slug,
+        })
+        .from(shares)
+        .innerJoin(albums, eq(shares.albumId, albums.id));
+
+      const countQuery = db
+        .select({ value: sql<number>`count(*)`.mapWith(Number) })
+        .from(shares)
+        .innerJoin(albums, eq(shares.albumId, albums.id));
+
       const [rows, totalRow] = await Promise.all([
-        db
-          .select({
-            ...shareColumns,
-            albumTitle: albums.title,
-            albumSlug: albums.slug,
-          })
-          .from(shares)
-          .innerJoin(albums, eq(shares.albumId, albums.id))
-          .where(where)
+        (where ? rowsQuery.where(where) : rowsQuery)
           .orderBy(...order)
           .limit(filter.limit)
           .offset(filter.offset),
-        db
-          .select({ value: sql<number>`count(*)`.mapWith(Number) })
-          .from(shares)
-          .innerJoin(albums, eq(shares.albumId, albums.id))
-          .where(where),
+        where ? countQuery.where(where) : countQuery,
       ]);
 
       return { rows, total: totalRow[0]?.value ?? 0 };
     },
 
     async findDetail(shareId, ownerUserId) {
+      const where = ownerUserId
+        ? and(eq(shares.id, shareId), eq(albums.ownerUserId, ownerUserId))
+        : eq(shares.id, shareId);
+
       const [row] = await db
         .select(shareColumns)
         .from(shares)
         .innerJoin(albums, eq(shares.albumId, albums.id))
-        .where(and(eq(shares.id, shareId), eq(albums.ownerUserId, ownerUserId)))
+        .where(where)
         .limit(1);
 
       if (!row) {

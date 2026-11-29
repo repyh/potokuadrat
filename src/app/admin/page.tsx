@@ -5,7 +5,7 @@ import { Alert, EmptyState } from "@/components/ui";
 import { RecentAlbumsTable } from "@/features/admin/recent-albums-table";
 import { formatCount, formatRelative } from "@/features/admin/format";
 import { getAlbumService } from "@/server/albums/runtime";
-import { requireAdmin } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { organizations } from "@/server/db/schema";
 import { checkDriveStatus } from "@/server/drive/status";
@@ -15,7 +15,8 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  const session = await requireAdmin();
+  const session = await requireUser();
+  const actor = { userId: session.user.id, role: session.user.role };
   const db = getDb();
 
   const [[organization], albums, stats, drive] = await Promise.all([
@@ -23,8 +24,8 @@ export default async function AdminPage() {
       .select({ name: organizations.name, title: organizations.title })
       .from(organizations)
       .limit(1),
-    getAlbumService().list(session.user.id),
-    getAlbumService().stats(session.user.id),
+    getAlbumService().list(actor),
+    getAlbumService().stats(actor),
     checkDriveStatus(),
   ]);
 

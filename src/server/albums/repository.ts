@@ -78,9 +78,10 @@ export interface WarmPhotoCursor {
 export interface AlbumRepository {
   ensureDriveFolders(ownerUserId: string, folders: FolderInput[]): Promise<AlbumFolderRecord[]>;
   createAlbum(input: CreateAlbumRecordInput): Promise<AlbumSummary>;
-  listAlbums(ownerUserId: string): Promise<AlbumSummary[]>;
-  /** Dashboard counters for the albums one organizer owns. */
-  getOrganizerStats(ownerUserId: string): Promise<OrganizerStats>;
+  /** Pass `null` or `undefined` to list all albums across all owners (admin view). */
+  listAlbums(ownerUserId?: string | null): Promise<AlbumSummary[]>;
+  /** Dashboard counters for one organizer, or all organizers when `ownerUserId` is null/undefined. */
+  getOrganizerStats(ownerUserId?: string | null): Promise<OrganizerStats>;
   getAlbum(albumId: string): Promise<AlbumRecord | null>;
   getAlbumFolders(albumId: string): Promise<AlbumFolderRecord[]>;
   getAlbumDetail(albumId: string): Promise<AlbumDetail | null>;
@@ -282,7 +283,7 @@ export function createDrizzleAlbumRepository(db: Database): AlbumRepository {
     },
 
     async listAlbums(ownerUserId) {
-      const rows = await db
+      const baseQuery = db
         .select({
           id: albums.id,
           slug: albums.slug,
@@ -302,8 +303,9 @@ export function createDrizzleAlbumRepository(db: Database): AlbumRepository {
             ),
         })
         .from(albums)
-        .leftJoin(photos, eq(photos.albumId, albums.id))
-        .where(eq(albums.ownerUserId, ownerUserId))
+        .leftJoin(photos, eq(photos.albumId, albums.id));
+
+      const rows = await (ownerUserId ? baseQuery.where(eq(albums.ownerUserId, ownerUserId)) : baseQuery)
         .groupBy(albums.id)
         .orderBy(desc(albums.createdAt));
 
@@ -317,49 +319,53 @@ export function createDrizzleAlbumRepository(db: Database): AlbumRepository {
     },
 
     async getOrganizerStats(ownerUserId) {
+      const albumQuery = db
+        .select({
+          albumCount: count(),
+          indexingAlbumCount:
+            sql<number>`count(*) filter (where ${albums.status} = 'indexing')`.mapWith(Number),
+        })
+        .from(albums);
+
+      const shareQuery = db
+        .select({
+          shareCount: count(),
+          expiringShareCount:
+            sql<number>`count(*) filter (
+              where ${shares.revokedAt} is null
+                and ${shares.expiresAt} is not null
+                and ${shares.expiresAt} > now()
+                and ${shares.expiresAt} <= now() + interval '7 days'
+            )`.mapWith(Number),
+        })
+        .from(shares)
+        .innerJoin(albums, eq(shares.albumId, albums.id));
+
+      const photoQuery = db
+        .select({
+          indexedPhotoCount:
+            sql<number>`count(*) filter (where ${photos.thumbStatus} = 'ready' and ${photos.missingAt} is null)`.mapWith(
+              Number,
+            ),
+          failedPhotoCount:
+            sql<number>`count(*) filter (where ${photos.thumbStatus} = 'failed' and ${photos.missingAt} is null)`.mapWith(
+              Number,
+            ),
+        })
+        .from(photos)
+        .innerJoin(albums, eq(photos.albumId, albums.id));
+
+      const driveQuery = db
+        .select({
+          lastIndexedAt: sql<string | null>`max(${driveFolders.lastIndexedAt})`,
+        })
+        .from(driveFolders);
+
       const [albumRow, shareRow, photoRow, driveRow] = await Promise.all([
-        db
-          .select({
-            albumCount: count(),
-            indexingAlbumCount:
-              sql<number>`count(*) filter (where ${albums.status} = 'indexing')`.mapWith(Number),
-          })
-          .from(albums)
-          .where(eq(albums.ownerUserId, ownerUserId)),
-        db
-          .select({
-            shareCount: count(),
-            expiringShareCount:
-              sql<number>`count(*) filter (
-                where ${shares.revokedAt} is null
-                  and ${shares.expiresAt} is not null
-                  and ${shares.expiresAt} > now()
-                  and ${shares.expiresAt} <= now() + interval '7 days'
-              )`.mapWith(Number),
-          })
-          .from(shares)
-          .innerJoin(albums, eq(shares.albumId, albums.id))
-          .where(eq(albums.ownerUserId, ownerUserId)),
-        db
-          .select({
-            indexedPhotoCount:
-              sql<number>`count(*) filter (where ${photos.thumbStatus} = 'ready' and ${photos.missingAt} is null)`.mapWith(
-                Number,
-              ),
-            failedPhotoCount:
-              sql<number>`count(*) filter (where ${photos.thumbStatus} = 'failed' and ${photos.missingAt} is null)`.mapWith(
-                Number,
-              ),
-          })
-          .from(photos)
-          .innerJoin(albums, eq(photos.albumId, albums.id))
-          .where(eq(albums.ownerUserId, ownerUserId)),
-        db
-          .select({
-            lastIndexedAt: sql<string | null>`max(${driveFolders.lastIndexedAt})`,
-          })
-          .from(driveFolders)
-          .where(eq(driveFolders.ownerUserId, ownerUserId)),
+        ownerUserId ? albumQuery.where(eq(albums.ownerUserId, ownerUserId)) : albumQuery,
+        ownerUserId ? shareQuery.where(eq(albums.ownerUserId, ownerUserId)) : shareQuery,
+        ownerUserId ? photoQuery.where(eq(albums.ownerUserId, ownerUserId)) : photoQuery,
+        ownerUserId ? driveQuery.where(eq(driveFolders.ownerUserId, ownerUserId)) : driveQuery,
       ]);
 
       return {

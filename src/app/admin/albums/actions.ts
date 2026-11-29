@@ -10,8 +10,8 @@ import type {
   UpdateAlbumInput,
 } from "@/contracts/admin";
 import type { AlbumPhotosResponse, AlbumSummary, ReorderAlbumPhotosInput } from "@/contracts/album";
-import { getAdminSession } from "@/server/auth/api";
-import { AlbumValidationError } from "@/server/albums/service";
+import { getAuthenticatedSession } from "@/server/auth/api";
+import { AlbumValidationError, type AlbumActor } from "@/server/albums/service";
 import { getAlbumService } from "@/server/albums/runtime";
 import {
   albumIdSchema,
@@ -44,16 +44,16 @@ function refreshAlbumPages(albumId: string): void {
   revalidatePath(`/admin/albums/${albumId}`);
 }
 
-async function adminUserId(): Promise<string | null> {
-  const session = await getAdminSession();
-  return session?.user.id ?? null;
+async function currentActor(): Promise<AlbumActor | null> {
+  const session = await getAuthenticatedSession();
+  return session ? { userId: session.user.id, role: session.user.role } : null;
 }
 
 export async function createAlbumAction(
   input: CreateAlbumInput,
 ): Promise<ActionResult<AlbumSummary>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -67,7 +67,7 @@ export async function createAlbumAction(
   }
 
   try {
-    const album = await getAlbumService().create(userId, parsed.data);
+    const album = await getAlbumService().create(actor, parsed.data);
     revalidatePath("/admin");
     revalidatePath("/admin/albums");
     return { ok: true, data: album };
@@ -80,8 +80,8 @@ export async function reindexAlbumAction(
   albumId: string,
   mode: "full" | "incremental" = "full",
 ): Promise<ActionResult<{ albumId: string }>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -91,7 +91,7 @@ export async function reindexAlbumAction(
   }
 
   try {
-    const queued = await getAlbumService().reindex(userId, parsed.data, mode);
+    const queued = await getAlbumService().reindex(actor, parsed.data, mode);
     if (!queued) {
       return notFound("Album not found.");
     }
@@ -106,8 +106,8 @@ export async function reindexAlbumAction(
 export async function listAlbumPhotosAction(
   albumId: string,
 ): Promise<ActionResult<AlbumPhotosResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -117,7 +117,7 @@ export async function listAlbumPhotosAction(
   }
 
   try {
-    const result = await getAlbumService().photos(userId, parsed.data);
+    const result = await getAlbumService().photos(actor, parsed.data);
     if (!result) {
       return notFound("Album not found.");
     }
@@ -131,8 +131,8 @@ export async function reorderAlbumPhotosAction(
   albumId: string,
   input: ReorderAlbumPhotosInput,
 ): Promise<ActionResult<AlbumPhotosResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -152,7 +152,7 @@ export async function reorderAlbumPhotosAction(
 
   try {
     const result = await getAlbumService().reorderPhotos(
-      userId,
+      actor,
       parsedId.data,
       parsed.data.photoIds,
     );
@@ -170,8 +170,8 @@ export async function updateAlbumAction(
   albumId: string,
   input: UpdateAlbumInput,
 ): Promise<ActionResult<AlbumDetailResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -190,7 +190,7 @@ export async function updateAlbumAction(
   }
 
   try {
-    const album = await getAlbumService().update(userId, parsedId.data, parsed.data);
+    const album = await getAlbumService().update(actor, parsedId.data, parsed.data);
     if (!album) {
       return notFound("Album not found.");
     }
@@ -204,8 +204,8 @@ export async function updateAlbumAction(
 export async function deleteAlbumAction(
   albumId: string,
 ): Promise<ActionResult<{ albumId: string }>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -215,7 +215,7 @@ export async function deleteAlbumAction(
   }
 
   try {
-    const removed = await getAlbumService().remove(userId, parsed.data);
+    const removed = await getAlbumService().remove(actor, parsed.data);
     if (!removed) {
       return notFound("Album not found.");
     }
@@ -230,8 +230,8 @@ export async function setAlbumCoverAction(
   albumId: string,
   input: SetAlbumCoverInput,
 ): Promise<ActionResult<AlbumDetailResponse>> {
-  const userId = await adminUserId();
-  if (!userId) {
+  const actor = await currentActor();
+  if (!actor) {
     return UNAUTHORIZED;
   }
 
@@ -250,7 +250,7 @@ export async function setAlbumCoverAction(
   }
 
   try {
-    const album = await getAlbumService().setCover(userId, parsedId.data, parsed.data.photoId);
+    const album = await getAlbumService().setCover(actor, parsedId.data, parsed.data.photoId);
     if (!album) {
       return notFound("Album not found.");
     }

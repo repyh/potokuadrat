@@ -29,6 +29,13 @@
       "when": 1795968137037,
       "tag": "0003_share_revoked_at",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795971938800,
+      "tag": "0004_user_rbac_invitations",
+      "breakpoints": true
     }
   ]
 }
