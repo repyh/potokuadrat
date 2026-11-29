@@ -1,7 +1,12 @@
 import "server-only";
 
 import type { ShareRecord, ShareRepository } from "./repository";
-import { accessErrorMessage, resolveShareAccess, statusForAccess } from "./access";
+import {
+  accessErrorMessage,
+  isShareUnavailable,
+  resolveShareAccess,
+  statusForAccess,
+} from "./access";
 import { readCookie, shareCookieName, verifyShareCookieValue } from "./cookie";
 
 export interface ShareAuthorization {
@@ -18,7 +23,7 @@ export async function authorizeShareRequest(
   request: Request,
   share: ShareRecord,
 ): Promise<ShareAuthorization> {
-  if (share.revokedAt) {
+  if (isShareUnavailable(share)) {
     return { authorized: false, sessionId: null };
   }
 

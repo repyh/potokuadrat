@@ -1,3 +1,4 @@
+import type { AlbumStatus } from "@/contracts/album";
 import type { ShareMode } from "@/contracts/share";
 
 export type ShareAccess =
@@ -7,17 +8,30 @@ export type ShareAccess =
   | "expired"
   | "unavailable";
 
+/** True when a share is revoked or belongs to an album whose indexing failed. */
+export function isShareUnavailable(share: {
+  revokedAt?: Date | null;
+  albumStatus?: AlbumStatus;
+}): boolean {
+  return Boolean(share.revokedAt) || share.albumStatus === "failed";
+}
+
 /**
- * Resolves share access. Revocation always wins, then expiry. A password or magic-link
- * share is only `ok` when the caller presents valid proof (a signed cookie and, for magic
- * links, a live client session).
+ * Resolves share access. Unavailability (revocation or failed album) always wins, then
+ * expiry. A password or magic-link share is only `ok` when the caller presents valid
+ * proof (a signed cookie and, for magic links, a live client session).
  */
 export function resolveShareAccess(
-  share: { mode: ShareMode; expiresAt: Date | null; revokedAt?: Date | null },
+  share: {
+    mode: ShareMode;
+    expiresAt: Date | null;
+    revokedAt?: Date | null;
+    albumStatus?: AlbumStatus;
+  },
   now: Date = new Date(),
   authorized = false,
 ): ShareAccess {
-  if (share.revokedAt) {
+  if (isShareUnavailable(share)) {
     return "unavailable";
   }
 

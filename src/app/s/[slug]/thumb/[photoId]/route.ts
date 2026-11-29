@@ -3,6 +3,7 @@ import { getDriveRuntime } from "@/server/drive";
 import { baseName, makeContentDisposition } from "@/server/drive/download";
 import { isSeedMedia, seedMedia } from "@/server/drive/seed-media";
 import type { ThumbMode } from "@/server/drive/thumb-cache";
+import { formatThumbError, recordPhotoThumbStatus } from "@/server/photos/thumb-status";
 import { authorizeShareRequest } from "@/server/shares/access-context";
 import { resolveShareMedia } from "@/server/shares/media";
 import { resolveStripMetadata, type ShareMode } from "@/server/shares/policy";
@@ -103,7 +104,18 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
     );
   } catch (error) {
     console.error("[share] thumbnail unavailable:", error);
+    await recordPhotoThumbStatus(
+      repository,
+      photo.id,
+      "failed",
+      formatThumbError(error),
+      "[share]",
+    );
     return Response.json({ error: "Thumbnail unavailable." }, { status: 502 });
+  }
+
+  if (photo.thumbStatus !== "ready") {
+    await recordPhotoThumbStatus(repository, photo.id, "ready", null, "[share]");
   }
 
   return respondWithThumbnail(request, url, {

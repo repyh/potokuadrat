@@ -3,10 +3,21 @@ import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
-import type { AlbumIndexProgress, AlbumStatus, AlbumSummary, Photo } from "@/contracts/album";
+import type {
+  AlbumIndexProgress,
+  AlbumStatus,
+  AlbumSummary,
+  Photo,
+  ThumbStatus,
+} from "@/contracts/album";
 import type { AlbumDetail, AlbumFolderSummary, OrganizerStats } from "@/contracts/admin";
 import type { BrandingOverride } from "@/contracts/branding";
 import { orientationFor } from "@/server/photos/orientation";
+import {
+  updatePhotoThumbStatus,
+  updatePhotoThumbStatuses,
+  type PhotoThumbStatusUpdate,
+} from "@/server/photos/thumb-status";
 import * as schema from "@/server/db/schema";
 import { albumFolders, albums, driveFolders, photos, shares } from "@/server/db/schema";
 
@@ -79,7 +90,9 @@ export interface AlbumRepository {
   findAlbumPhotoMedia(
     albumId: string,
     photoId: string,
-  ): Promise<{ id: string; driveFileId: string; name: string } | null>;
+  ): Promise<{ id: string; driveFileId: string; name: string; thumbStatus: ThumbStatus } | null>;
+  setPhotoThumbStatus(photoId: string, status: ThumbStatus, error?: string | null): Promise<void>;
+  setPhotoThumbStatuses(updates: readonly PhotoThumbStatusUpdate[]): Promise<void>;
   markFoldersIndexed(folderIds: string[], at: Date): Promise<void>;
   upsertPhotos(albumId: string, rows: IndexedPhoto[]): Promise<void>;
   markMissingPhotos(albumId: string, seenDriveFileIds: string[]): Promise<number>;
@@ -518,6 +531,7 @@ export function createDrizzleAlbumRepository(db: Database): AlbumRepository {
           id: photos.id,
           driveFileId: photos.driveFileId,
           name: photos.name,
+          thumbStatus: photos.thumbStatus,
         })
         .from(photos)
         .where(
@@ -532,32 +546,72 @@ export function createDrizzleAlbumRepository(db: Database): AlbumRepository {
       return row ?? null;
     },
 
+    async setPhotoThumbStatus(photoId, status, error = null) {
+      await updatePhotoThumbStatus(db, photoId, status, error);
+    },
+
+    async setPhotoThumbStatuses(updates) {
+      await updatePhotoThumbStatuses(db, updates);
+    },
+
     async upsertPhotos(albumId, rows) {
       if (rows.length === 0) {
         return;
       }
 
-      for (let start = 0; start < rows.length; start += UPSERT_CHUNK) {
-        const chunk = rows.slice(start, start + UPSERT_CHUNK);
-        await db
-          .insert(photos)
-          .values(chunk.map((row) => ({ albumId, ...row })))
-          .onConflictDoUpdate({
-            target: [photos.albumId, photos.driveFileId],
-            set: {
-              name: sql`excluded.name`,
-              mimeType: sql`excluded.mime_type`,
-              width: sql`excluded.width`,
-              height: sql`excluded.height`,
-              bytes: sql`excluded.bytes`,
-              takenAt: sql`excluded.taken_at`,
-              driveModifiedAt: sql`excluded.drive_modified_at`,
-              sortIndex: sql`excluded.sort_index`,
-              missingAt: sql`null`,
-              updatedAt: sql`now()`,
-            },
-          });
-      }
+      await db.transaction(async (tx) => {
+        // Serialize concurrent upserts for the same album so MAX(sort_index) cannot race.
+        await tx
+          .select({ id: albums.id })
+          .from(albums)
+          .where(eq(albums.id, albumId))
+          .for("update");
+
+        const existingRows = await tx
+          .select({
+            driveFileId: photos.driveFileId,
+            sortIndex: photos.sortIndex,
+          })
+          .from(photos)
+          .where(eq(photos.albumId, albumId));
+
+        const existingIds = new Set(existingRows.map((row) => row.driveFileId));
+        let nextSortIndex =
+          existingRows.reduce((max, row) => Math.max(max, row.sortIndex), -1) + 1;
+
+        const resolvedRows = rows.map((row) => {
+          if (existingIds.has(row.driveFileId)) {
+            return row;
+          }
+          existingIds.add(row.driveFileId);
+          return {
+            ...row,
+            sortIndex: nextSortIndex++,
+          };
+        });
+
+        for (let start = 0; start < resolvedRows.length; start += UPSERT_CHUNK) {
+          const chunk = resolvedRows.slice(start, start + UPSERT_CHUNK);
+          await tx
+            .insert(photos)
+            .values(chunk.map((row) => ({ albumId, ...row })))
+            .onConflictDoUpdate({
+              target: [photos.albumId, photos.driveFileId],
+              set: {
+                name: sql`excluded.name`,
+                mimeType: sql`excluded.mime_type`,
+                width: sql`excluded.width`,
+                height: sql`excluded.height`,
+                bytes: sql`excluded.bytes`,
+                takenAt: sql`excluded.taken_at`,
+                driveModifiedAt: sql`excluded.drive_modified_at`,
+                // Preserve manual sort_index for existing/reappearing photos.
+                missingAt: sql`null`,
+                updatedAt: sql`now()`,
+              },
+            });
+        }
+      });
     },
 
     async markMissingPhotos(albumId, seenDriveFileIds) {

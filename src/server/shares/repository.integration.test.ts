@@ -87,6 +87,7 @@ describe.skipIf(!databaseUrl)("share repository", () => {
       albumId: ALBUM_ID,
       albumSlug: "album-1",
       albumTitle: "Album",
+      albumStatus: "ready",
       photographerName: "Owner",
       photoCount: 2,
       organizationStripMetadata: true,
@@ -323,5 +324,21 @@ describe.skipIf(!databaseUrl)("share repository", () => {
     expect(
       await repository.findClientSession(SHARE_WHOLE, "30000000-0000-4000-8000-000000000001"),
     ).toBeNull();
+  });
+
+  it("reflects failed album status on findBySlug and updates photo thumbStatus", async () => {
+    await db.execute(sql`UPDATE albums SET status = 'failed' WHERE id = ${ALBUM_ID}`);
+    const share = await repository.findBySlug("whole");
+    expect(share?.albumStatus).toBe("failed");
+
+    await db.execute(sql`UPDATE albums SET status = 'ready' WHERE id = ${ALBUM_ID}`);
+
+    await repository.setPhotoThumbStatus(PHOTO_1, "failed", "Drive error");
+    const failed = await repository.getSharePhoto(share!, PHOTO_1);
+    expect(failed?.thumbStatus).toBe("failed");
+
+    await repository.setPhotoThumbStatus(PHOTO_1, "ready");
+    const ready = await repository.getSharePhoto(share!, PHOTO_1);
+    expect(ready?.thumbStatus).toBe("ready");
   });
 });

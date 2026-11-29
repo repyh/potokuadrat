@@ -35,7 +35,8 @@ export interface AlbumService {
   list(ownerUserId: string): Promise<AlbumSummary[]>;
   stats(ownerUserId: string): Promise<OrganizerStats>;
   create(ownerUserId: string, input: CreateAlbumInput): Promise<AlbumSummary>;
-  detail(albumId: string): Promise<AlbumDetail | null>;
+  /** Returns null when the album is missing or belongs to someone else. */
+  detail(ownerUserId: string, albumId: string): Promise<AlbumDetail | null>;
   reindex(
     ownerUserId: string,
     albumId: string,
@@ -137,7 +138,11 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
       return album;
     },
 
-    async detail(albumId) {
+    async detail(ownerUserId, albumId) {
+      const album = await deps.repository.getAlbum(albumId);
+      if (!album || album.ownerUserId !== ownerUserId) {
+        return null;
+      }
       return deps.repository.getAlbumDetail(albumId);
     },
 

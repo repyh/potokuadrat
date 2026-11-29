@@ -45,6 +45,7 @@ function makeShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
     albumId: "album-1",
     albumSlug: "album-1",
     albumTitle: "Album 1",
+    albumStatus: "ready",
     albumBranding: null,
     photographerName: "Studio",
     photoCount: 1,
@@ -70,7 +71,10 @@ function makeShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
   };
 }
 
-function makePhoto(driveFileId = "driveFile0001"): SharePhotoRecord {
+function makePhoto(
+  driveFileId = "driveFile0001",
+  thumbStatus: SharePhotoRecord["thumbStatus"] = "pending",
+): SharePhotoRecord {
   return {
     id: PHOTO_ID,
     driveFileId,
@@ -79,14 +83,21 @@ function makePhoto(driveFileId = "driveFile0001"): SharePhotoRecord {
     height: 3000,
     mimeType: "image/jpeg",
     bytes: 123456,
+    thumbStatus,
   };
 }
 
-function setupRepo(share: ShareRecord, photo: SharePhotoRecord) {
+function setupRepo(
+  share: ShareRecord,
+  photo: SharePhotoRecord,
+  setPhotoThumbStatus = vi.fn(async () => {}),
+) {
   getShareRepositoryMock.mockReturnValue({
     findBySlug: vi.fn(async () => share),
     getSharePhoto: vi.fn(async () => photo),
+    setPhotoThumbStatus,
   });
+  return { setPhotoThumbStatus };
 }
 
 describe("share thumbnail route", () => {
@@ -247,5 +258,80 @@ describe("share thumbnail route", () => {
     expect(cleanRes.status).toBe(200);
     expect(cleanRes.headers.get("etag")).not.toBe(rawEtag);
     expect(cleanRes.headers.get("etag")).toMatch(/^"seed-clean-/);
+  });
+
+  it("transitions thumbStatus to ready and clears error on Drive fetch success, and skips when already ready", async () => {
+    const cache = createThumbnailCache({
+      dir: thumbDir,
+      drive: {
+        fetchThumbnail: vi.fn(async () => ({
+          body: JPEG_NO_EXIF,
+          contentType: "image/jpeg",
+        })),
+      },
+    });
+    getDriveRuntimeMock.mockReturnValue({ cache });
+
+    const { setPhotoThumbStatus: markReady } = setupRepo(
+      makeShare(),
+      makePhoto("driveFile0001", "pending"),
+    );
+    const pendingRes = await GET(
+      new Request(`https://example.test/s/${SLUG}/thumb/${PHOTO_ID}?w=400`),
+      makeContext(),
+    );
+    expect(pendingRes.status).toBe(200);
+    expect(markReady).toHaveBeenCalledWith(PHOTO_ID, "ready", null);
+
+    const { setPhotoThumbStatus: skipReady } = setupRepo(
+      makeShare(),
+      makePhoto("driveFile0001", "ready"),
+    );
+    const readyRes = await GET(
+      new Request(`https://example.test/s/${SLUG}/thumb/${PHOTO_ID}?w=400`),
+      makeContext(),
+    );
+    expect(readyRes.status).toBe(200);
+    expect(skipReady).not.toHaveBeenCalled();
+  });
+
+  it("transitions thumbStatus to failed with error on Drive failure and still returns 502 if DB update fails", async () => {
+    getDriveRuntimeMock.mockReturnValue({
+      cache: {
+        get: vi.fn(async () => {
+          throw new Error("Drive 503 upstream timeout");
+        }),
+      },
+    });
+
+    const { setPhotoThumbStatus } = setupRepo(makeShare(), makePhoto("driveFile0001", "pending"));
+    const failedRes = await GET(
+      new Request(`https://example.test/s/${SLUG}/thumb/${PHOTO_ID}?w=400`),
+      makeContext(),
+    );
+    expect(failedRes.status).toBe(502);
+    expect(setPhotoThumbStatus).toHaveBeenCalledWith(
+      PHOTO_ID,
+      "failed",
+      "Drive 503 upstream timeout",
+    );
+
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      setupRepo(
+        makeShare(),
+        makePhoto("driveFile0001", "pending"),
+        vi.fn(async () => {
+          throw new Error("DB connection lost");
+        }),
+      );
+      const dbErrorRes = await GET(
+        new Request(`https://example.test/s/${SLUG}/thumb/${PHOTO_ID}?w=400`),
+        makeContext(),
+      );
+      expect(dbErrorRes.status).toBe(502);
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

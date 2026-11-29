@@ -3,10 +3,11 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
-import type { PhotoFilter, PhotoSort, ThumbStatus } from "@/contracts/album";
+import type { AlbumStatus, PhotoFilter, PhotoSort, ThumbStatus } from "@/contracts/album";
 import type { BrandingOverride } from "@/contracts/branding";
 import type { DownloadQuality, ShareMode } from "@/contracts/share";
 import { comparePhotos } from "@/server/photos/sort";
+import { updatePhotoThumbStatus } from "@/server/photos/thumb-status";
 import * as schema from "@/server/db/schema";
 import {
   albums,
@@ -32,6 +33,7 @@ export interface ShareRecord {
   albumId: string;
   albumSlug: string;
   albumTitle: string;
+  albumStatus: AlbumStatus;
   albumBranding: BrandingOverride | null;
   photographerName: string | null;
   photoCount: number;
@@ -54,6 +56,7 @@ export interface SharePhotoRecord {
   height: number | null;
   mimeType: string | null;
   bytes: number | null;
+  thumbStatus?: ThumbStatus;
 }
 
 /** A gallery row. Drive ids stay server-side; the UI only needs display fields. */
@@ -113,6 +116,7 @@ export interface ShareRepository {
   findBySlug(slug: string): Promise<ShareRecord | null>;
   /** Returns the photo only when it belongs to the share's album and still exists. */
   getSharePhoto(share: ShareRecord, photoId: string): Promise<SharePhotoRecord | null>;
+  setPhotoThumbStatus(photoId: string, status: ThumbStatus, error?: string | null): Promise<void>;
   /** Gallery page for a share, filtered and ordered by `sort_index`. */
   listSharePhotos(
     share: ShareRecord,
@@ -212,6 +216,7 @@ export function createDrizzleShareRepository(db: Database): ShareRepository {
           albumId: shares.albumId,
           albumSlug: albums.slug,
           albumTitle: albums.title,
+          albumStatus: albums.status,
           albumBranding: albums.branding,
           photographerName: users.name,
           photoCount:
@@ -271,12 +276,17 @@ export function createDrizzleShareRepository(db: Database): ShareRepository {
           height: photos.height,
           mimeType: photos.mimeType,
           bytes: photos.bytes,
+          thumbStatus: photos.thumbStatus,
         })
         .from(photos)
         .where(and(eq(photos.id, photoId), visiblePhotos(share)))
         .limit(1);
 
       return row ?? null;
+    },
+
+    async setPhotoThumbStatus(photoId, status, error = null) {
+      await updatePhotoThumbStatus(db, photoId, status, error);
     },
 
     async listSharePhotos(share, options) {

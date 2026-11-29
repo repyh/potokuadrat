@@ -276,6 +276,26 @@ describe.skipIf(!databaseUrl)("admin route handlers", () => {
       expect(response.status).toBe(404);
       await expect(response.json()).resolves.toEqual({ error: "Album not found." });
     });
+
+    it("returns 404 for an album owned by another user", async () => {
+      asAdmin();
+
+      const foreignAlbumId = "00000000-0000-4000-8000-000000000002";
+      await db.execute(
+        sql`INSERT INTO users (id, name, email, role) VALUES ('other-admin', 'Other', 'other@example.com', 'admin')`,
+      );
+      await db.execute(
+        sql`INSERT INTO albums (id, slug, title, status, owner_user_id) VALUES (${foreignAlbumId}, 'foreign-album', 'Foreign Album', 'ready', 'other-admin')`,
+      );
+
+      const response = await albumRoute.GET(
+        new Request(`http://localhost:3000/api/admin/albums/${foreignAlbumId}`),
+        context({ id: foreignAlbumId }),
+      );
+
+      expect(response.status).toBe(404);
+      await expect(response.json()).resolves.toEqual({ error: "Album not found." });
+    });
   });
 
   describe("POST /api/admin/albums/[id]/reindex", () => {
