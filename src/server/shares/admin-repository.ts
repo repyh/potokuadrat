@@ -32,11 +32,11 @@ export interface AdminShareRecord {
   visits: number;
   /** Raw aggregate value; Postgres returns timestamptz as text for `max()`. */
   lastVisitAt: string | null;
-  uniqueVisitors?: number;
-  favoritesCount?: number;
-  photoViews?: number;
-  downloadsOriginal?: number;
-  downloadsWeb?: number;
+  uniqueVisitors: number;
+  favoritesCount: number;
+  photoViews: number;
+  downloadsOriginal: number;
+  downloadsWeb: number;
   revokedAt?: Date | string | null;
 }
 
@@ -160,7 +160,27 @@ const shareColumns = {
       Number,
     ),
   visits:
-    sql<number>`(select count(*) from view_events ve where ve.share_id = ${shares.id})`.mapWith(
+    sql<number>`(select count(*) from view_events ve where ve.share_id = ${shares.id} and ve.photo_id is null)`.mapWith(
+      Number,
+    ),
+  photoViews:
+    sql<number>`(select count(*) from view_events ve where ve.share_id = ${shares.id} and ve.photo_id is not null)`.mapWith(
+      Number,
+    ),
+  uniqueVisitors:
+    sql<number>`(select count(*) from (select ve.visitor_hash from view_events ve where ve.share_id = ${shares.id} union select de.visitor_hash from download_events de where de.share_id = ${shares.id}) visitors)`.mapWith(
+      Number,
+    ),
+  favoritesCount:
+    sql<number>`(select count(*) from favorites f inner join client_sessions cs on cs.id = f.client_session_id where cs.share_id = ${shares.id})`.mapWith(
+      Number,
+    ),
+  downloadsOriginal:
+    sql<number>`(select count(*) from download_events de where de.share_id = ${shares.id} and de.quality = 'original')`.mapWith(
+      Number,
+    ),
+  downloadsWeb:
+    sql<number>`(select count(*) from download_events de where de.share_id = ${shares.id} and de.quality = 'web')`.mapWith(
       Number,
     ),
   lastVisitAt:

@@ -185,7 +185,13 @@ async function openSource(
 }
 
 export type ShareArchiveResult =
-  | { ok: true; filename: string; stream: ReadableStream<Uint8Array> }
+  | {
+      ok: true;
+      shareId: string;
+      quality: DownloadQuality;
+      filename: string;
+      stream: ReadableStream<Uint8Array>;
+    }
   | { ok: false; status: number; error: string };
 
 /**
@@ -276,6 +282,8 @@ export async function prepareShareArchive(
 
   return {
     ok: true,
+    shareId: share.id,
+    quality,
     filename: `${share.albumSlug}-${quality}.zip`,
     stream: Readable.toWeb(output) as ReadableStream<Uint8Array>,
   };

@@ -1,3 +1,4 @@
+import { getAnalyticsService } from "@/server/analytics/runtime";
 import { getDriveRuntime } from "@/server/drive";
 import { makeContentDisposition } from "@/server/drive/download";
 import { prepareShareArchive } from "@/server/shares/archive";
@@ -17,6 +18,14 @@ export async function GET(request: Request, { params }: Context): Promise<Respon
 
   if (!result.ok) {
     return Response.json({ error: result.error }, { status: result.status });
+  }
+
+  if (!request.signal.aborted) {
+    await getAnalyticsService().recordDownload(
+      result.shareId,
+      { photoId: null, quality: result.quality },
+      request.headers,
+    );
   }
 
   return new Response(result.stream, {

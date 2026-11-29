@@ -19,6 +19,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 type DbInstance = ReturnType<(typeof import("@/server/db/client"))["getDb"]>;
 type ShareRoute = typeof import("@/app/api/share/[slug]/route");
 type PhotosRoute = typeof import("@/app/api/share/[slug]/photos/route");
+type PhotoViewRoute = typeof import("@/app/api/share/[slug]/photos/[photoId]/view/route");
 type AccessRoute = typeof import("@/app/api/share/[slug]/access/route");
 type MagicRoute = typeof import("@/app/api/share/[slug]/magic/route");
 type MagicRequestRoute = typeof import("@/app/api/share/[slug]/magic/request/route");
@@ -32,6 +33,7 @@ let db: DbInstance;
 let closeDb: () => Promise<void>;
 let shareRoute: ShareRoute;
 let photosRoute: PhotosRoute;
+let photoViewRoute: PhotoViewRoute;
 let accessRoute: AccessRoute;
 let magicRoute: MagicRoute;
 let magicRequestRoute: MagicRequestRoute;
@@ -166,6 +168,7 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
 
     shareRoute = await import("@/app/api/share/[slug]/route");
     photosRoute = await import("@/app/api/share/[slug]/photos/route");
+    photoViewRoute = await import("@/app/api/share/[slug]/photos/[photoId]/view/route");
     accessRoute = await import("@/app/api/share/[slug]/access/route");
     magicRoute = await import("@/app/api/share/[slug]/magic/route");
     magicRequestRoute = await import("@/app/api/share/[slug]/magic/request/route");
@@ -817,10 +820,115 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
     });
   });
 
+  describe("POST /api/share/[slug]/photos/[photoId]/view", () => {
+    it("records a hashed per-photo view for a visible photo on a public share", async () => {
+      const response = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/public-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+          headers: { "x-forwarded-for": "203.0.113.55, 10.0.0.1" },
+        }),
+        context({ slug: "public-share", photoId: PHOTO_1 }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({ recorded: true });
+
+      const rows = await db.execute<{ photo_id: string | null; visitor_hash: string }>(
+        sql`SELECT photo_id, visitor_hash FROM view_events WHERE share_id = ${SHARE_PUBLIC}`,
+      );
+      expect(rows.rows).toHaveLength(1);
+      expect(rows.rows[0].photo_id).toBe(PHOTO_1);
+      expect(rows.rows[0].visitor_hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(rows.rows[0].visitor_hash).not.toContain("203.0.113.55");
+    });
+
+    it("enforces share subsets, tombstones, album membership, and valid photo UUIDs", async () => {
+      const allowed = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/subset-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+        }),
+        context({ slug: "subset-share", photoId: PHOTO_1 }),
+      );
+      expect(allowed.status).toBe(200);
+
+      for (const photoId of [PHOTO_2, PHOTO_MISSING, PHOTO_OTHER_ALBUM, "not-a-uuid"]) {
+        const denied = await photoViewRoute.POST(
+          new Request(`http://localhost:3000/api/share/subset-share/photos/${photoId}/view`, {
+            method: "POST",
+          }),
+          context({ slug: "subset-share", photoId }),
+        );
+        expect(denied.status, `photoId=${photoId}`).toBe(404);
+      }
+
+      const rows = await db.execute<{ count: string }>(
+        sql`SELECT count(*) AS count FROM view_events WHERE share_id = ${SHARE_SUBSET}`,
+      );
+      expect(Number(rows.rows[0].count)).toBe(1);
+    });
+
+    it("enforces access gates for password, magic-link, unknown, and expired shares", async () => {
+      const unknown = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/nope/photos/${PHOTO_1}/view`, {
+          method: "POST",
+        }),
+        context({ slug: "nope", photoId: PHOTO_1 }),
+      );
+      expect(unknown.status).toBe(404);
+
+      const expired = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/expired-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+        }),
+        context({ slug: "expired-share", photoId: PHOTO_1 }),
+      );
+      expect(expired.status).toBe(410);
+
+      const lockedPassword = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/password-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+        }),
+        context({ slug: "password-share", photoId: PHOTO_1 }),
+      );
+      expect(lockedPassword.status).toBe(403);
+
+      const unlock = await accessRoute.POST(
+        jsonRequest(
+          "http://localhost:3000/api/share/password-share/access",
+          { password: PASSWORD },
+          { headers: { "x-forwarded-for": "203.0.113.56" } },
+        ),
+        context({ slug: "password-share" }),
+      );
+      const pwCookie = unlock.headers.get("set-cookie")!.split(";")[0];
+
+      const unlockedPassword = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/password-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+          headers: { cookie: pwCookie },
+        }),
+        context({ slug: "password-share", photoId: PHOTO_1 }),
+      );
+      expect(unlockedPassword.status).toBe(200);
+      await expect(unlockedPassword.json()).resolves.toEqual({ recorded: true });
+
+      const lockedMagic = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/magic-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+        }),
+        context({ slug: "magic-share", photoId: PHOTO_1 }),
+      );
+      expect(lockedMagic.status).toBe(403);
+    });
+  });
+
   describe("GET /s/[slug]/download/[photoId]", () => {
-    it("serves a seed original as an attachment", async () => {
+    it("serves a seed original as an attachment and records a download event", async () => {
       const response = await downloadRoute.GET(
-        new Request(`http://localhost:3000/s/media-share/download/${PHOTO_SEED}`),
+        new Request(`http://localhost:3000/s/media-share/download/${PHOTO_SEED}`, {
+          headers: { "x-forwarded-for": "198.51.100.22" },
+        }),
         context({ slug: "media-share", photoId: PHOTO_SEED }),
       );
 
@@ -832,6 +940,40 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
         'attachment; filename="Seed.jpg"',
       );
       expect(Buffer.from(await response.arrayBuffer()).equals(SEED_JPEG)).toBe(true);
+
+      const webResponse = await downloadRoute.GET(
+        new Request(`http://localhost:3000/s/media-share/download/${PHOTO_SEED}?quality=web`, {
+          headers: { "x-real-ip": "198.51.100.23" },
+        }),
+        context({ slug: "media-share", photoId: PHOTO_SEED }),
+      );
+      expect(webResponse.status).toBe(200);
+
+      // HEAD probes must not inflate download counts.
+      const headResponse = await downloadRoute.HEAD(
+        new Request(`http://localhost:3000/s/media-share/download/${PHOTO_SEED}`, {
+          method: "HEAD",
+        }),
+        context({ slug: "media-share", photoId: PHOTO_SEED }),
+      );
+      expect(headResponse.status).toBe(200);
+
+      const rows = await db.execute<{
+        photo_id: string | null;
+        quality: string;
+        visitor_hash: string;
+      }>(
+        sql`SELECT photo_id, quality, visitor_hash FROM download_events WHERE share_id = ${SHARE_MEDIA} ORDER BY created_at ASC`,
+      );
+      expect(rows.rows).toHaveLength(2);
+      expect(rows.rows.map((row) => ({ photoId: row.photo_id, quality: row.quality }))).toEqual([
+        { photoId: PHOTO_SEED, quality: "original" },
+        { photoId: PHOTO_SEED, quality: "web" },
+      ]);
+      for (const row of rows.rows) {
+        expect(row.visitor_hash).toMatch(/^[0-9a-f]{64}$/);
+        expect(row.visitor_hash).not.toContain("198.51.100");
+      }
     });
 
     it("rejects an unknown quality", async () => {
@@ -844,7 +986,7 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
       expect((await response.json()).error).toMatch(/quality/i);
     });
 
-    it("refuses a share that forbids downloads", async () => {
+    it("refuses a share that forbids downloads without recording an event", async () => {
       const response = await downloadRoute.GET(
         new Request(`http://localhost:3000/s/no-download-share/download/${PHOTO_SEED}`),
         context({ slug: "no-download-share", photoId: PHOTO_SEED }),
@@ -852,13 +994,20 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
 
       expect(response.status).toBe(403);
       expect((await response.json()).error).toMatch(/does not allow/i);
+
+      const rows = await db.execute<{ count: string }>(
+        sql`SELECT count(*) AS count FROM download_events WHERE share_id = ${SHARE_NO_DOWNLOAD}`,
+      );
+      expect(Number(rows.rows[0].count)).toBe(0);
     });
   });
 
   describe("GET /api/share/[slug]/download.zip", () => {
-    it("streams a zip named after the album and quality", async () => {
+    it("streams a zip named after the album and quality and records a download event", async () => {
       const response = await archiveRoute.GET(
-        new Request("http://localhost:3000/api/share/media-share/download.zip?quality=original"),
+        new Request("http://localhost:3000/api/share/media-share/download.zip?quality=original", {
+          headers: { "x-forwarded-for": "203.0.113.88" },
+        }),
         context({ slug: "media-share" }),
       );
 
@@ -869,6 +1018,32 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
       const bytes = new Uint8Array(await response.arrayBuffer());
       // Local file header magic: "PK".
       expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]);
+
+      const webResponse = await archiveRoute.GET(
+        new Request("http://localhost:3000/api/share/media-share/download.zip?quality=web", {
+          headers: { "x-real-ip": "203.0.113.89" },
+        }),
+        context({ slug: "media-share" }),
+      );
+      expect(webResponse.status).toBe(200);
+      await webResponse.arrayBuffer();
+
+      const rows = await db.execute<{
+        photo_id: string | null;
+        quality: string;
+        visitor_hash: string;
+      }>(
+        sql`SELECT photo_id, quality, visitor_hash FROM download_events WHERE share_id = ${SHARE_MEDIA} ORDER BY created_at ASC`,
+      );
+      expect(rows.rows).toHaveLength(2);
+      expect(rows.rows.map((row) => ({ photoId: row.photo_id, quality: row.quality }))).toEqual([
+        { photoId: null, quality: "original" },
+        { photoId: null, quality: "web" },
+      ]);
+      for (const row of rows.rows) {
+        expect(row.visitor_hash).toMatch(/^[0-9a-f]{64}$/);
+        expect(row.visitor_hash).not.toContain("203.0.113");
+      }
     });
 
     it("answers 404 for an unknown slug and 403 for a gated share", async () => {
@@ -1000,6 +1175,15 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
         context({ slug: "media-share", photoId: PHOTO_SEED }),
       );
       expect(downloadResponse.status).toBe(404);
+
+      const photoViewResponse = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/password-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+          headers: { cookie: passwordCookie },
+        }),
+        context({ slug: "password-share", photoId: PHOTO_1 }),
+      );
+      expect(photoViewResponse.status).toBe(404);
     });
   });
 
@@ -1089,6 +1273,15 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
         context({ slug: "media-share", photoId: PHOTO_SEED }),
       );
       expect(downloadResponse.status).toBe(404);
+
+      const photoViewResponse = await photoViewRoute.POST(
+        new Request(`http://localhost:3000/api/share/password-share/photos/${PHOTO_1}/view`, {
+          method: "POST",
+          headers: { cookie: passwordCookie },
+        }),
+        context({ slug: "password-share", photoId: PHOTO_1 }),
+      );
+      expect(photoViewResponse.status).toBe(404);
     });
   });
 });

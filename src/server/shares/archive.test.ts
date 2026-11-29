@@ -213,7 +213,12 @@ describe("prepareShareArchive", () => {
       drive(),
     );
 
-    expect(result).toMatchObject({ ok: true, filename: "album-share-original.zip" });
+    expect(result).toMatchObject({
+      ok: true,
+      shareId: share.id,
+      quality: "original",
+      filename: "album-share-original.zip",
+    });
     if (!result.ok) return;
 
     const body = Buffer.from(await new Response(result.stream).arrayBuffer());
