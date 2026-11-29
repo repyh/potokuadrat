@@ -1,14 +1,21 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { PHOTO_FILTERS, PHOTO_SORTS } from "@/contracts/album";
+import { PHOTO_FILTERS, PHOTO_SORTS, type Photo } from "@/contracts/album";
+import type { GalleryAlbum, SharePolicy } from "@/contracts/share";
 import {
   FILTER_LABELS,
   SORT_LABELS,
+  ShareGallery,
   buildShareThumbSrcSet,
+  buildShareThumbUrl,
   formatExpiry,
   formatShareBytes,
   resolvePreferredQuality,
+  resolveShareThumbMode,
 } from "./share-gallery";
+import { ShareLightbox } from "./share-lightbox";
 
 describe("FILTER_LABELS", () => {
   it("has a label for every PhotoFilter key", () => {
@@ -70,14 +77,119 @@ describe("resolvePreferredQuality", () => {
   });
 });
 
-describe("buildShareThumbSrcSet", () => {
-  it("builds encoded responsive thumbnail srcSet widths", () => {
-    expect(buildShareThumbSrcSet("album/one", "photo 2")).toBe(
-      "/s/album%2Fone/thumb/photo%202?w=400 400w, /s/album%2Fone/thumb/photo%202?w=800 800w",
+describe("thumbnail URL metadata mode isolation", () => {
+  it("maps stripMetadata to clean vs raw mode", () => {
+    expect(resolveShareThumbMode(true)).toBe("clean");
+    expect(resolveShareThumbMode(false)).toBe("raw");
+  });
+
+  it("builds encoded single thumbnail URLs with m=clean or m=raw", () => {
+    expect(buildShareThumbUrl("album/one", "photo 2", 400, true)).toBe(
+      "/s/album%2Fone/thumb/photo%202?w=400&m=clean",
     );
-    expect(buildShareThumbSrcSet("slug", "id", [800, 1600])).toBe(
-      "/s/slug/thumb/id?w=800 800w, /s/slug/thumb/id?w=1600 1600w",
+    expect(buildShareThumbUrl("album/one", "photo 2", 1600, false)).toBe(
+      "/s/album%2Fone/thumb/photo%202?w=1600&m=raw",
     );
+  });
+
+  it("builds encoded responsive thumbnail srcSet widths with m=clean or m=raw", () => {
+    expect(buildShareThumbSrcSet("album/one", "photo 2", true)).toBe(
+      "/s/album%2Fone/thumb/photo%202?w=400&m=clean 400w, /s/album%2Fone/thumb/photo%202?w=800&m=clean 800w",
+    );
+    expect(buildShareThumbSrcSet("slug", "id", false, [800, 1600])).toBe(
+      "/s/slug/thumb/id?w=800&m=raw 800w, /s/slug/thumb/id?w=1600&m=raw 1600w",
+    );
+  });
+
+  it("threads policy.stripMetadata into ShareGallery and ShareLightbox thumbnail URLs", () => {
+    const photo: Photo = {
+      id: "photo-1",
+      name: "Ceremony.jpg",
+      width: 1600,
+      height: 1200,
+      bytes: 1024,
+      takenAt: null,
+      orientation: "landscape",
+      thumbStatus: "ready",
+      sortIndex: 0,
+    };
+    const album: GalleryAlbum = {
+      slug: "album-1",
+      title: "Wedding",
+      photoCount: 1,
+      totalBytes: 1024,
+      orientationCounts: { landscape: 1, portrait: 0 },
+      footerEnabled: true,
+      branding: null,
+      photographerName: "Studio",
+    };
+    const basePolicy: SharePolicy = {
+      mode: "public",
+      allowDownload: true,
+      allowedQualities: ["original", "web"],
+      stripMetadata: true,
+      expiresAt: null,
+    };
+
+    const cleanGallery = renderToStaticMarkup(
+      createElement(ShareGallery, {
+        slug: "wedding",
+        album,
+        policy: { ...basePolicy, stripMetadata: true },
+        initialPage: { photos: [photo], nextCursor: null, total: 1 },
+      }),
+    );
+    expect(cleanGallery).toContain("/s/wedding/thumb/photo-1?w=400&amp;m=clean");
+    expect(cleanGallery).toContain("/s/wedding/thumb/photo-1?w=800&amp;m=clean 800w");
+    expect(cleanGallery).not.toContain("m=raw");
+
+    const rawGallery = renderToStaticMarkup(
+      createElement(ShareGallery, {
+        slug: "wedding",
+        album,
+        policy: { ...basePolicy, stripMetadata: false },
+        initialPage: { photos: [photo], nextCursor: null, total: 1 },
+      }),
+    );
+    expect(rawGallery).toContain("/s/wedding/thumb/photo-1?w=400&amp;m=raw");
+    expect(rawGallery).toContain("/s/wedding/thumb/photo-1?w=800&amp;m=raw 800w");
+    expect(rawGallery).not.toContain("m=clean");
+
+    const cleanLightbox = renderToStaticMarkup(
+      createElement(ShareLightbox, {
+        slug: "wedding",
+        photos: [photo],
+        activeIndex: 0,
+        favoriteIds: new Set<string>(),
+        stripMetadata: true,
+        allowDownload: true,
+        preferredQuality: "original",
+        onClose: () => {},
+        onNavigate: () => {},
+        onToggleFavorite: () => {},
+      }),
+    );
+    expect(cleanLightbox).toContain("/s/wedding/thumb/photo-1?w=1600&amp;m=clean");
+    expect(cleanLightbox).toContain("/s/wedding/thumb/photo-1?w=800&amp;m=clean 800w");
+    expect(cleanLightbox).not.toContain("m=raw");
+
+    const rawLightbox = renderToStaticMarkup(
+      createElement(ShareLightbox, {
+        slug: "wedding",
+        photos: [photo],
+        activeIndex: 0,
+        favoriteIds: new Set<string>(),
+        stripMetadata: false,
+        allowDownload: true,
+        preferredQuality: "original",
+        onClose: () => {},
+        onNavigate: () => {},
+        onToggleFavorite: () => {},
+      }),
+    );
+    expect(rawLightbox).toContain("/s/wedding/thumb/photo-1?w=1600&amp;m=raw");
+    expect(rawLightbox).toContain("/s/wedding/thumb/photo-1?w=800&amp;m=raw 800w");
+    expect(rawLightbox).not.toContain("m=clean");
   });
 });
 

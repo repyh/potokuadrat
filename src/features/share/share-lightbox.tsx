@@ -5,11 +5,14 @@ import { useEffect, useRef } from "react";
 import type { Photo } from "@/contracts/album";
 import type { DownloadQuality } from "@/contracts/share";
 
+import { buildShareThumbSrcSet, buildShareThumbUrl } from "./thumb-url";
+
 export interface ShareLightboxProps {
   slug: string;
   photos: Photo[];
   activeIndex: number | null;
   favoriteIds: Set<string>;
+  stripMetadata: boolean;
   allowDownload: boolean;
   preferredQuality: DownloadQuality;
   onClose: () => void;
@@ -32,6 +35,7 @@ export function ShareLightbox({
   photos,
   activeIndex,
   favoriteIds,
+  stripMetadata,
   allowDownload,
   preferredQuality,
   onClose,
@@ -84,10 +88,10 @@ export function ShareLightbox({
       const neighbor = photos[idx];
       if (neighbor) {
         const img = new window.Image();
-        img.src = `/s/${encodeURIComponent(slug)}/thumb/${encodeURIComponent(neighbor.id)}?w=1600`;
+        img.src = buildShareThumbUrl(slug, neighbor.id, 1600, stripMetadata);
       }
     }
-  }, [activeIndex, photos, slug]);
+  }, [activeIndex, photos, slug, stripMetadata]);
 
   if (!photo || activeIndex === null) {
     return <dialog ref={dialogRef} className="share-lightbox" aria-label="Photo preview" />;
@@ -170,8 +174,8 @@ export function ShareLightbox({
 
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={`/s/${encodeURIComponent(slug)}/thumb/${encodeURIComponent(photo.id)}?w=1600`}
-            srcSet={`/s/${encodeURIComponent(slug)}/thumb/${encodeURIComponent(photo.id)}?w=800 800w, /s/${encodeURIComponent(slug)}/thumb/${encodeURIComponent(photo.id)}?w=1600 1600w`}
+            src={buildShareThumbUrl(slug, photo.id, 1600, stripMetadata)}
+            srcSet={buildShareThumbSrcSet(slug, photo.id, stripMetadata, [800, 1600])}
             sizes="100vw"
             alt={photo.name}
             decoding="async"

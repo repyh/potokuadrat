@@ -9,7 +9,15 @@ import { Alert, Button, EmptyState, Select } from "@/components/ui";
 
 import { countFavorites, loadAllRemainingPhotos, resolveGalleryTotal } from "./gallery-pages";
 import { ShareGridSkeleton } from "./share-grid-skeleton";
+import {
+  buildShareThumbSrcSet,
+  buildShareThumbUrl,
+  resolveShareThumbMode,
+  type ShareThumbMode,
+} from "./thumb-url";
 import { useShareFavorites } from "./use-share-favorites";
+
+export { buildShareThumbSrcSet, buildShareThumbUrl, resolveShareThumbMode, type ShareThumbMode };
 
 const ShareLightbox = dynamic(
   () => import("./share-lightbox").then((mod) => mod.ShareLightbox),
@@ -21,23 +29,12 @@ const ShareDownloadDialog = dynamic(
   { ssr: false },
 );
 
-export function buildShareThumbSrcSet(
-  slug: string,
-  photoId: string,
-  widths: readonly number[] = [400, 800],
-): string {
-  const encodedSlug = encodeURIComponent(slug);
-  const encodedPhotoId = encodeURIComponent(photoId);
-  return widths
-    .map((width) => `/s/${encodedSlug}/thumb/${encodedPhotoId}?w=${width} ${width}w`)
-    .join(", ");
-}
-
 interface SharePhotoTileProps {
   slug: string;
   photo: Photo;
   index: number;
   isFavorite: boolean;
+  stripMetadata: boolean;
   showDownloadCta: boolean;
   preferredQuality: DownloadQuality;
   onOpen: (index: number) => void;
@@ -49,6 +46,7 @@ const SharePhotoTile = memo(function SharePhotoTile({
   photo,
   index,
   isFavorite,
+  stripMetadata,
   showDownloadCta,
   preferredQuality,
   onOpen,
@@ -68,8 +66,8 @@ const SharePhotoTile = memo(function SharePhotoTile({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`/s/${encodeURIComponent(slug)}/thumb/${encodeURIComponent(photo.id)}?w=400`}
-          srcSet={buildShareThumbSrcSet(slug, photo.id)}
+          src={buildShareThumbUrl(slug, photo.id, 400, stripMetadata)}
+          srcSet={buildShareThumbSrcSet(slug, photo.id, stripMetadata)}
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
           width={photo.width ?? undefined}
           height={photo.height ?? undefined}
@@ -623,6 +621,7 @@ export function ShareGallery({
                 photo={photo}
                 index={index}
                 isFavorite={favoriteIds.has(photo.id)}
+                stripMetadata={policy.stripMetadata}
                 showDownloadCta={showDownloadCta}
                 preferredQuality={preferredQuality}
                 onOpen={setLightboxIndex}
@@ -669,6 +668,7 @@ export function ShareGallery({
           photos={visiblePhotos}
           activeIndex={lightboxIndex}
           favoriteIds={favoriteIds}
+          stripMetadata={policy.stripMetadata}
           allowDownload={showDownloadCta}
           preferredQuality={preferredQuality}
           onClose={() => setLightboxIndex(null)}

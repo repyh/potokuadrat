@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,6 +9,7 @@ import { buildJpeg, jpegMarkers, segment } from "@/test/jpeg";
 import { createThumbnailCache } from "./thumb-cache";
 
 const withMetadata = buildJpeg([segment(0xe1, "Exif\0\0GPS 1.234,5.678")]);
+const withoutMetadata = buildJpeg([segment(0xe0, "JFIF\0\x01\x01\0\0\x01\0\x01\0\0")]);
 const photo = { id: "fileA0000001", thumbnailLink: "https://lh3.example/a=s220" };
 
 let dir: string;
@@ -69,6 +70,30 @@ describe("createThumbnailCache", () => {
       "fileA0000001-400-raw.jpg",
     ]);
     expect(drive.fetchThumbnail).toHaveBeenCalledTimes(2);
+  });
+
+  it("never shares an ETag between clean and raw even when bytes match", async () => {
+    const cache = createThumbnailCache({ dir, drive: fakeDrive(withoutMetadata) });
+
+    const clean = await cache.get(photo, 400, "clean");
+    const raw = await cache.get(photo, 400, "raw");
+
+    expect(clean.body.equals(raw.body)).toBe(true);
+    expect(clean.etag).not.toBe(raw.etag);
+    expect(clean.etag).toMatch(/^"clean-\d+-[a-f0-9]{16}"$/);
+    expect(raw.etag).toMatch(/^"raw-\d+-[a-f0-9]{16}"$/);
+  });
+
+  it("keeps the same content-based ETag when file mtime is touched", async () => {
+    const cache = createThumbnailCache({ dir, drive: fakeDrive() });
+
+    const first = await cache.get(photo, 400, "clean");
+    const future = new Date(Date.now() + 60_000);
+    await utimes(first.file, future, future);
+
+    const second = await cache.get(photo, 400, "clean");
+    expect(second.fromCache).toBe(true);
+    expect(second.etag).toBe(first.etag);
   });
 
   it("deduplicates concurrent requests for the same entry", async () => {
