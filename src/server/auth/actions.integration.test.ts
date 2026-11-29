@@ -131,18 +131,32 @@ describe.skipIf(!databaseUrl)("setup and login actions", () => {
     }
   });
 
-  it("rejects a member account without leaving a session behind", async () => {
+  it("allows a member account to sign in and redirects to /admin", async () => {
     await db.execute(sql`UPDATE users SET role = 'member'`);
+    await db.execute(sql`DELETE FROM sessions`);
+
+    await expect(loginAction({}, loginForm(admin.email, admin.password))).rejects.toMatchObject({
+      digest: "NEXT_REDIRECT;replace;/admin;307;",
+    });
+
+    const sessions = await db.execute<{ id: string }>(sql`SELECT id FROM sessions`);
+    expect(sessions.rows.length).toBeGreaterThan(0);
+
+    await db.execute(sql`UPDATE users SET role = 'admin'`);
+  });
+
+  it("rejects a disabled account without leaving a session behind", async () => {
+    await db.execute(sql`UPDATE users SET disabled_at = now()`);
     await db.execute(sql`DELETE FROM sessions`);
 
     const state = await loginAction({}, loginForm(admin.email, admin.password));
 
-    expect(state.error).toMatch(/organizer access/i);
+    expect(state.error).toMatch(/invalid email or password/i);
     expect(state.fields?.email).toBe(admin.email);
 
     const sessions = await db.execute<{ id: string }>(sql`SELECT id FROM sessions`);
     expect(sessions.rows).toEqual([]);
 
-    await db.execute(sql`UPDATE users SET role = 'admin'`);
+    await db.execute(sql`UPDATE users SET disabled_at = NULL`);
   });
 });

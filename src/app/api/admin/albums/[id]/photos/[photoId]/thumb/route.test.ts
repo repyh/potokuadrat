@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const getAdminSessionMock = vi.fn();
+const requireApiUserMock = vi.fn();
 const getAlbumRepositoryMock = vi.fn();
 const getDriveRuntimeMock = vi.fn();
 const isSeedMediaMock = vi.fn();
 const seedMediaMock = vi.fn();
 
 vi.mock("@/server/auth/api", () => ({
-  getAdminSession: (...args: unknown[]) => getAdminSessionMock(...args),
+  requireApiUser: (...args: unknown[]) => requireApiUserMock(...args),
 }));
 
 vi.mock("@/server/albums/runtime", () => ({
@@ -32,14 +32,21 @@ function makeContext(id = ALBUM_ID, photoId = PHOTO_ID) {
   return { params: Promise.resolve({ id, photoId }) };
 }
 
+function authUser(id = "user-1", role: "admin" | "member" = "member") {
+  return { ok: true as const, session: { user: { id, role } } };
+}
+
 describe("admin album photo thumb route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     isSeedMediaMock.mockReturnValue(false);
   });
 
-  it("returns 401 when no admin session exists", async () => {
-    getAdminSessionMock.mockResolvedValue(null);
+  it("returns 401 when no user session exists", async () => {
+    requireApiUserMock.mockResolvedValue({
+      ok: false,
+      response: Response.json({ error: "Unauthorized." }, { status: 401 }),
+    });
 
     const response = await GET(
       new Request(`https://example.test/api/admin/albums/${ALBUM_ID}/photos/${PHOTO_ID}/thumb`),
@@ -50,7 +57,7 @@ describe("admin album photo thumb route", () => {
   });
 
   it("returns 400 when an unsupported thumbnail width is requested", async () => {
-    getAdminSessionMock.mockResolvedValue({ user: { id: "user-1" } });
+    requireApiUserMock.mockResolvedValue(authUser("user-1", "member"));
 
     const response = await GET(
       new Request(
@@ -62,25 +69,41 @@ describe("admin album photo thumb route", () => {
     expect(response.status).toBe(400);
   });
 
-  it("returns 404 when the signed-in admin does not own the album", async () => {
-    getAdminSessionMock.mockResolvedValue({ user: { id: "user-1" } });
+  it("returns 404 when a member does not own the album, but allows an admin", async () => {
+    requireApiUserMock.mockResolvedValueOnce(authUser("user-1", "member"));
     getAlbumRepositoryMock.mockReturnValue({
       getAlbum: vi.fn(async () => ({ id: ALBUM_ID, ownerUserId: "user-2" })),
-      findAlbumPhotoMedia: vi.fn(),
+      findAlbumPhotoMedia: vi.fn(async () => ({
+        id: PHOTO_ID,
+        driveFileId: "drive-file-1",
+        name: "portrait.jpg",
+        thumbStatus: "ready",
+      })),
     });
 
-    const response = await GET(
+    const memberResponse = await GET(
       new Request(`https://example.test/api/admin/albums/${ALBUM_ID}/photos/${PHOTO_ID}/thumb`),
       makeContext(),
     );
+    expect(memberResponse.status).toBe(404);
 
-    expect(response.status).toBe(404);
+    requireApiUserMock.mockResolvedValueOnce(authUser("user-1", "admin"));
+    getDriveRuntimeMock.mockReturnValue({
+      cache: {
+        get: vi.fn(async () => ({ etag: '"etag-admin"', body: Buffer.from([1, 2, 3]) })),
+      },
+    });
+    const adminResponse = await GET(
+      new Request(`https://example.test/api/admin/albums/${ALBUM_ID}/photos/${PHOTO_ID}/thumb`),
+      makeContext(),
+    );
+    expect(adminResponse.status).toBe(200);
   });
 
-  it("serves thumbnail bytes with private cache-control for the owning admin and honors 304", async () => {
+  it("serves thumbnail bytes with private cache-control for the owning member and honors 304", async () => {
     const bytes = new Uint8Array([1, 2, 3]);
     const setPhotoThumbStatus = vi.fn(async () => {});
-    getAdminSessionMock.mockResolvedValue({ user: { id: "user-1" } });
+    requireApiUserMock.mockResolvedValue(authUser("user-1", "member"));
     getAlbumRepositoryMock.mockReturnValue({
       getAlbum: vi.fn(async () => ({ id: ALBUM_ID, ownerUserId: "user-1" })),
       findAlbumPhotoMedia: vi.fn(async () => ({
@@ -122,7 +145,7 @@ describe("admin album photo thumb route", () => {
 
   it("skips setPhotoThumbStatus when already ready and marks failed on Drive error without blocking 502", async () => {
     const setPhotoThumbStatus = vi.fn(async () => {});
-    getAdminSessionMock.mockResolvedValue({ user: { id: "user-1" } });
+    requireApiUserMock.mockResolvedValue(authUser("user-1", "member"));
     getAlbumRepositoryMock.mockReturnValue({
       getAlbum: vi.fn(async () => ({ id: ALBUM_ID, ownerUserId: "user-1" })),
       findAlbumPhotoMedia: vi.fn(async () => ({

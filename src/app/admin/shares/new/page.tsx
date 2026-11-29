@@ -3,7 +3,7 @@ import { connection } from "next/server";
 
 import { NewShareForm } from "@/features/admin/new-share-form";
 import { getAlbumService } from "@/server/albums/runtime";
-import { requireAdmin } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { getOrganizationService } from "@/server/organizations/runtime";
 
 export const metadata: Metadata = {
@@ -18,9 +18,9 @@ interface NewSharePageProps {
 
 export default async function NewSharePage({ searchParams }: NewSharePageProps) {
   await connection();
-  const [session, params] = await Promise.all([requireAdmin(), searchParams]);
+  const [session, params] = await Promise.all([requireUser(), searchParams]);
   const [albums, organization] = await Promise.all([
-    getAlbumService().list(session.user.id),
+    getAlbumService().list({ userId: session.user.id, role: session.user.role }),
     getOrganizationService().get(),
   ]);
 

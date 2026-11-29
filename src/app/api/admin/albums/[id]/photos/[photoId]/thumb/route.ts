@@ -1,4 +1,4 @@
-import { getAdminSession } from "@/server/auth/api";
+import { requireApiUser } from "@/server/auth/api";
 import { getAlbumRepository } from "@/server/albums/runtime";
 import { albumIdSchema } from "@/server/albums/validation";
 import { getDriveRuntime } from "@/server/drive";
@@ -11,10 +11,11 @@ const CACHE_CONTROL = "private, max-age=3600";
 type Context = { params: Promise<{ id: string; photoId: string }> };
 
 async function handle(request: Request, { params }: Context): Promise<Response> {
-  const session = await getAdminSession();
-  if (!session) {
-    return Response.json({ error: "Unauthorized." }, { status: 401 });
+  const auth = await requireApiUser();
+  if (!auth.ok) {
+    return auth.response;
   }
+  const { session } = auth;
 
   const { id, photoId } = await params;
   const parsedAlbum = albumIdSchema.safeParse(id);
@@ -31,7 +32,7 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
 
   const repository = getAlbumRepository();
   const album = await repository.getAlbum(parsedAlbum.data);
-  if (!album || album.ownerUserId !== session.user.id) {
+  if (!album || (session.user.role !== "admin" && album.ownerUserId !== session.user.id)) {
     return Response.json({ error: "Photo not found." }, { status: 404 });
   }
 

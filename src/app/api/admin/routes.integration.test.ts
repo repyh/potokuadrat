@@ -161,20 +161,24 @@ describe.skipIf(!databaseUrl)("admin route handlers", () => {
       expect(folders.status).toBe(401);
     });
 
-    it("returns 401 for a member, not 403", async () => {
-      // getAdminSession() collapses "no session" and "not an admin" into null, so the
-      // route answers 401 either way. Asserted so a future change to 403 is deliberate.
-      //
-      // The role is flipped on the signed-in admin instead of minting a second session:
-      // Better Auth signs its cookie, so the session that already exists is the only
-      // one this test can hold, and the branch under test is the role check.
+    it("allows a member on album routes, returns 403 on admin-only routes, and 401 when disabled", async () => {
       asAdmin();
       await db.execute(sql`UPDATE users SET role = 'member' WHERE email = ${ADMIN_EMAIL}`);
 
-      const response = await albumsRoute.GET();
-      expect(response.status).toBe(401);
+      const albumsResponse = await albumsRoute.GET();
+      expect(albumsResponse.status).toBe(200);
 
-      await db.execute(sql`UPDATE users SET role = 'admin' WHERE email = ${ADMIN_EMAIL}`);
+      const foldersResponse = await foldersRoute.GET();
+      expect(foldersResponse.status).toBe(403);
+      await expect(foldersResponse.json()).resolves.toEqual({ error: "Forbidden." });
+
+      await db.execute(sql`UPDATE users SET disabled_at = now() WHERE email = ${ADMIN_EMAIL}`);
+      const disabledResponse = await albumsRoute.GET();
+      expect(disabledResponse.status).toBe(401);
+
+      await db.execute(
+        sql`UPDATE users SET role = 'admin', disabled_at = NULL WHERE email = ${ADMIN_EMAIL}`,
+      );
     });
   });
 
@@ -277,24 +281,47 @@ describe.skipIf(!databaseUrl)("admin route handlers", () => {
       await expect(response.json()).resolves.toEqual({ error: "Album not found." });
     });
 
-    it("returns 404 for an album owned by another user", async () => {
+    it("allows an admin to view another user's album, while returning 404 for a member", async () => {
       asAdmin();
 
       const foreignAlbumId = "00000000-0000-4000-8000-000000000002";
       await db.execute(
-        sql`INSERT INTO users (id, name, email, role) VALUES ('other-admin', 'Other', 'other@example.com', 'admin')`,
+        sql`INSERT INTO users (id, name, email, role) VALUES ('other-member', 'Other', 'other@example.com', 'member')`,
       );
       await db.execute(
-        sql`INSERT INTO albums (id, slug, title, status, owner_user_id) VALUES (${foreignAlbumId}, 'foreign-album', 'Foreign Album', 'ready', 'other-admin')`,
+        sql`INSERT INTO albums (id, slug, title, status, owner_user_id) VALUES (${foreignAlbumId}, 'foreign-album', 'Foreign Album', 'ready', 'other-member')`,
       );
 
-      const response = await albumRoute.GET(
+      // Admin sees all albums across all owners.
+      const adminList = await albumsRoute.GET();
+      expect(adminList.status).toBe(200);
+      expect((await adminList.json()).albums).toHaveLength(2);
+
+      const adminDetail = await albumRoute.GET(
         new Request(`http://localhost:3000/api/admin/albums/${foreignAlbumId}`),
         context({ id: foreignAlbumId }),
       );
+      expect(adminDetail.status).toBe(200);
+      expect((await adminDetail.json()).album.album).toMatchObject({
+        id: foreignAlbumId,
+        title: "Foreign Album",
+      });
 
-      expect(response.status).toBe(404);
-      await expect(response.json()).resolves.toEqual({ error: "Album not found." });
+      // Member only sees their own album, and receives 404 on foreign albums.
+      await db.execute(sql`UPDATE users SET role = 'member' WHERE email = ${ADMIN_EMAIL}`);
+
+      const memberList = await albumsRoute.GET();
+      expect(memberList.status).toBe(200);
+      expect((await memberList.json()).albums).toHaveLength(1);
+
+      const memberDetail = await albumRoute.GET(
+        new Request(`http://localhost:3000/api/admin/albums/${foreignAlbumId}`),
+        context({ id: foreignAlbumId }),
+      );
+      expect(memberDetail.status).toBe(404);
+      await expect(memberDetail.json()).resolves.toEqual({ error: "Album not found." });
+
+      await db.execute(sql`UPDATE users SET role = 'admin' WHERE email = ${ADMIN_EMAIL}`);
     });
   });
 

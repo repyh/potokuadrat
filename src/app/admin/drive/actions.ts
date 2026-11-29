@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import type { ActionResult } from "@/contracts/actions";
 import type { DriveFolderOption, DriveStatus } from "@/contracts/admin";
-import { getAdminSession } from "@/server/auth/api";
+import { getAuthenticatedSession } from "@/server/auth/api";
 import { listDriveFolderOptions } from "@/server/drive/folders";
 import { checkDriveStatus } from "@/server/drive/status";
 
@@ -15,9 +15,12 @@ export interface RecheckDriveResult {
 }
 
 export async function recheckDriveAction(): Promise<ActionResult<RecheckDriveResult>> {
-  const session = await getAdminSession();
+  const session = await getAuthenticatedSession();
   if (!session) {
     return { ok: false, error: "Unauthorized.", code: "unauthorized" };
+  }
+  if (session.user.role !== "admin") {
+    return { ok: false, error: "Forbidden.", code: "forbidden" };
   }
 
   const [status, listing] = await Promise.all([

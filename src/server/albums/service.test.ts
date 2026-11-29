@@ -424,4 +424,58 @@ describe("createAlbumService", () => {
 
     expect(vi.mocked(repo.ensureDriveFolders).mock.calls[0][1]).toHaveLength(3);
   });
+
+  it("allows admins to view and manage albums owned by another user while scoping members", async () => {
+    const detail = {
+      album: {
+        id: "album-1",
+        slug: "album",
+        title: "Member Album",
+        status: "ready" as const,
+        coverPhotoId: null,
+        photoCount: 0,
+        readyPhotoCount: 0,
+        shareCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      folders: [],
+      progress: { total: 0, ready: 0, pending: 0, failed: 0, missing: 0 },
+    };
+    const repo = repository({
+      getAlbum: vi.fn(async () => ({
+        id: "album-1",
+        title: "Member Album",
+        slug: "album",
+        ownerUserId: "member-1",
+        status: "ready" as const,
+      })),
+      getAlbumDetail: vi.fn(async () => detail),
+    });
+    const service = makeService(repo);
+    const admin = { userId: "admin-1", role: "admin" as const };
+    const otherMember = { userId: "member-2", role: "member" as const };
+
+    await service.list(admin);
+    expect(repo.listAlbums).toHaveBeenLastCalledWith(null);
+    await service.list(otherMember);
+    expect(repo.listAlbums).toHaveBeenLastCalledWith("member-2");
+
+    await service.stats(admin);
+    expect(repo.getOrganizerStats).toHaveBeenLastCalledWith(null);
+    await service.stats(otherMember);
+    expect(repo.getOrganizerStats).toHaveBeenLastCalledWith("member-2");
+
+    expect(await service.detail(otherMember, "album-1")).toBeNull();
+    expect(await service.detail(admin, "album-1")).toBe(detail);
+
+    expect(await service.update(otherMember, "album-1", { title: "Nope" })).toBeNull();
+    expect(await service.update(admin, "album-1", { title: "Admin Updated" })).toBe(detail);
+
+    expect(await service.reindex(otherMember, "album-1")).toBe(false);
+    expect(await service.reindex(admin, "album-1")).toBe(true);
+
+    expect(await service.remove(otherMember, "album-1")).toBe(false);
+    expect(await service.remove(admin, "album-1")).toBe(true);
+  });
 });

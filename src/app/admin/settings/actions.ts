@@ -6,7 +6,7 @@ import type {
   OrganizationSettingsResponse,
 } from "@/contracts/admin";
 import type { ActionResult } from "@/contracts/actions";
-import { getAdminSession } from "@/server/auth/api";
+import { getAuthenticatedSession } from "@/server/auth/api";
 import { checkDriveStatus } from "@/server/drive/status";
 import { getOrganizationService } from "@/server/organizations/runtime";
 import { organizationSettingsSchema } from "@/server/organizations/validation";
@@ -17,16 +17,29 @@ const UNAUTHORIZED: ActionResult<never> = {
   code: "unauthorized",
 };
 
-async function adminUserId(): Promise<string | null> {
-  const session = await getAdminSession();
-  return session?.user.id ?? null;
+const FORBIDDEN: ActionResult<never> = {
+  ok: false,
+  error: "Forbidden.",
+  code: "forbidden",
+};
+
+async function requireAdminAction(): Promise<ActionResult<never> | null> {
+  const session = await getAuthenticatedSession();
+  if (!session) {
+    return UNAUTHORIZED;
+  }
+  if (session.user.role !== "admin") {
+    return FORBIDDEN;
+  }
+  return null;
 }
 
 export async function getOrganizationSettingsAction(): Promise<
   ActionResult<OrganizationSettingsResponse>
 > {
-  if (!(await adminUserId())) {
-    return UNAUTHORIZED;
+  const denied = await requireAdminAction();
+  if (denied) {
+    return denied;
   }
 
   try {
@@ -41,8 +54,9 @@ export async function getOrganizationSettingsAction(): Promise<
 export async function updateOrganizationSettingsAction(
   input: OrganizationSettingsInput,
 ): Promise<ActionResult<OrganizationSettingsResponse>> {
-  if (!(await adminUserId())) {
-    return UNAUTHORIZED;
+  const denied = await requireAdminAction();
+  if (denied) {
+    return denied;
   }
 
   const parsed = organizationSettingsSchema.safeParse(input);
@@ -64,8 +78,9 @@ export async function updateOrganizationSettingsAction(
 }
 
 export async function getDriveStatusAction(): Promise<ActionResult<DriveStatus>> {
-  if (!(await adminUserId())) {
-    return UNAUTHORIZED;
+  const denied = await requireAdminAction();
+  if (denied) {
+    return denied;
   }
 
   return { ok: true, data: await checkDriveStatus() };

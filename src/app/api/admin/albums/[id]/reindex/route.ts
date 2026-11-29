@@ -1,13 +1,13 @@
-import { getAdminSession, jsonError } from "@/server/auth/api";
+import { jsonError, requireApiUser } from "@/server/auth/api";
 import { getAlbumService } from "@/server/albums/runtime";
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const session = await getAdminSession();
-  if (!session) {
-    return jsonError(401, "Unauthorized.");
+  const auth = await requireApiUser();
+  if (!auth.ok) {
+    return auth.response;
   }
 
   const { id } = await params;
@@ -16,7 +16,11 @@ export async function POST(
     return jsonError(400, "Unsupported re-index mode.");
   }
 
-  const queued = await getAlbumService().reindex(session.user.id, id, mode);
+  const queued = await getAlbumService().reindex(
+    { userId: auth.session.user.id, role: auth.session.user.role },
+    id,
+    mode,
+  );
 
   if (!queued) {
     return jsonError(404, "Album not found.");

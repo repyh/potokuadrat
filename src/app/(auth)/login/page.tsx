@@ -29,7 +29,7 @@ export default async function LoginPage({ searchParams }: PageProps) {
     searchParams,
   ]);
 
-  if (session?.user.role === "admin") {
+  if (session) {
     redirect("/admin");
   }
 

@@ -5,32 +5,38 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Button } from "@/components/ui";
+import type { UserRole } from "@/contracts/team";
 
 export interface AdminShellProps {
   organizationName: string;
   userName: string;
   userEmail: string;
+  userRole?: UserRole;
   signOutAction: () => Promise<void>;
   children: ReactNode;
 }
 
 const NAV_ITEMS = [
-  { href: "/admin", label: "Overview", exact: true },
-  { href: "/admin/albums", label: "Albums", exact: false },
-  { href: "/admin/shares", label: "Shares", exact: false },
-  { href: "/admin/drive", label: "Drive", exact: false },
-  { href: "/admin/settings", label: "Settings", exact: false },
+  { href: "/admin", label: "Overview", exact: true, adminOnly: false },
+  { href: "/admin/albums", label: "Albums", exact: false, adminOnly: false },
+  { href: "/admin/shares", label: "Shares", exact: false, adminOnly: false },
+  { href: "/admin/drive", label: "Drive", exact: false, adminOnly: true },
+  { href: "/admin/settings", label: "Settings", exact: false, adminOnly: true },
 ] as const;
 
 export function AdminShell({
   organizationName,
   userName,
   userEmail,
+  userRole = "admin",
   signOutAction,
   children,
 }: AdminShellProps) {
   const pathname = usePathname();
   const initial = organizationName.trim().charAt(0).toUpperCase() || "P";
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.adminOnly || userRole === "admin",
+  );
 
   return (
     <div className="admin-shell">
@@ -44,7 +50,7 @@ export function AdminShell({
           </Link>
 
           <nav className="admin-spine-nav" aria-label="Admin sections">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const isActive = item.exact
                 ? pathname === item.href
                 : pathname === item.href || pathname.startsWith(`${item.href}/`);

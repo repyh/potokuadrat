@@ -3,7 +3,7 @@ import { connection } from "next/server";
 
 import { NewAlbumForm } from "@/features/admin/new-album-form";
 import { extractDriveFolderId } from "@/features/admin/drive-folder";
-import { requireAdmin } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { listDriveFolderOptions } from "@/server/drive/folders";
 
 export const metadata: Metadata = {
@@ -19,7 +19,7 @@ interface NewAlbumPageProps {
 export default async function NewAlbumPage({ searchParams }: NewAlbumPageProps) {
   await connection();
   const [, params, listing] = await Promise.all([
-    requireAdmin(),
+    requireUser(),
     searchParams,
     listDriveFolderOptions(),
   ]);

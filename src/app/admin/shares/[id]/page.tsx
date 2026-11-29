@@ -4,7 +4,7 @@ import { connection } from "next/server";
 
 import { ShareDetailView } from "@/features/admin/share-detail-view";
 import { getAlbumService } from "@/server/albums/runtime";
-import { requireAdmin } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { getOrganizationService } from "@/server/organizations/runtime";
 import { getShareAdminService } from "@/server/shares/runtime";
 import { shareIdSchema } from "@/server/shares/validation";
@@ -21,20 +21,21 @@ interface ShareDetailPageProps {
 
 export default async function AdminShareDetailPage({ params }: ShareDetailPageProps) {
   await connection();
-  const [{ id }, session] = await Promise.all([params, requireAdmin()]);
+  const [{ id }, session] = await Promise.all([params, requireUser()]);
+  const actor = { userId: session.user.id, role: session.user.role };
   const parsedId = shareIdSchema.safeParse(id);
   if (!parsedId.success) {
     notFound();
   }
 
-  const share = await getShareAdminService().detail(session.user.id, parsedId.data);
+  const share = await getShareAdminService().detail(actor, parsedId.data);
   if (!share) {
     notFound();
   }
 
   const [albumDetail, albumPhotos, organization] = await Promise.all([
-    getAlbumService().detail(session.user.id, share.albumId),
-    getAlbumService().photos(session.user.id, share.albumId),
+    getAlbumService().detail(actor, share.albumId),
+    getAlbumService().photos(actor, share.albumId),
     getOrganizationService().get(),
   ]);
 

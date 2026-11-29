@@ -9,10 +9,20 @@ import type {
   UpdateAlbumInput,
 } from "@/contracts/admin";
 import type { AlbumPhotosResponse } from "@/contracts/album";
+import type { UserRole } from "@/contracts/team";
 import { DriveError, parseDriveFolderInput, type DriveClient } from "@/server/drive/client";
 
 import type { AlbumRepository, FolderInput } from "./repository";
 import { createAlbumSlug } from "./slug";
+
+export type AlbumActor = string | { userId: string; role: UserRole };
+
+function resolveActor(actor: AlbumActor): { userId: string; isAdmin: boolean } {
+  if (typeof actor === "string") {
+    return { userId: actor, isAdmin: false };
+  }
+  return { userId: actor.userId, isAdmin: actor.role === "admin" };
+}
 
 export class AlbumValidationError extends Error {
   constructor(message: string) {
@@ -32,34 +42,34 @@ export interface AlbumServiceDeps {
 }
 
 export interface AlbumService {
-  list(ownerUserId: string): Promise<AlbumSummary[]>;
-  stats(ownerUserId: string): Promise<OrganizerStats>;
-  create(ownerUserId: string, input: CreateAlbumInput): Promise<AlbumSummary>;
-  /** Returns null when the album is missing or belongs to someone else. */
-  detail(ownerUserId: string, albumId: string): Promise<AlbumDetail | null>;
+  list(actor: AlbumActor): Promise<AlbumSummary[]>;
+  stats(actor: AlbumActor): Promise<OrganizerStats>;
+  create(actor: AlbumActor, input: CreateAlbumInput): Promise<AlbumSummary>;
+  /** Returns null when the album is missing or inaccessible to the caller. */
+  detail(actor: AlbumActor, albumId: string): Promise<AlbumDetail | null>;
   reindex(
-    ownerUserId: string,
+    actor: AlbumActor,
     albumId: string,
     mode?: "full" | "incremental",
   ): Promise<boolean>;
-  /** Returns null when the album is missing or belongs to someone else. */
+  /** Returns null when the album is missing or inaccessible to the caller. */
   update(
-    ownerUserId: string,
+    actor: AlbumActor,
     albumId: string,
     input: UpdateAlbumInput,
   ): Promise<AlbumDetail | null>;
-  remove(ownerUserId: string, albumId: string): Promise<boolean>;
-  /** Visible photos in manual order; null when the album is not the caller's. */
-  photos(ownerUserId: string, albumId: string): Promise<AlbumPhotosResponse | null>;
-  /** Rewrites the manual order; null when the album is not the caller's. */
+  remove(actor: AlbumActor, albumId: string): Promise<boolean>;
+  /** Visible photos in manual order; null when the album is missing or inaccessible. */
+  photos(actor: AlbumActor, albumId: string): Promise<AlbumPhotosResponse | null>;
+  /** Rewrites the manual order; null when the album is missing or inaccessible. */
   reorderPhotos(
-    ownerUserId: string,
+    actor: AlbumActor,
     albumId: string,
     photoIds: string[],
   ): Promise<AlbumPhotosResponse | null>;
-  /** Returns null when the album is missing or belongs to someone else. */
+  /** Returns null when the album is missing or inaccessible to the caller. */
   setCover(
-    ownerUserId: string,
+    actor: AlbumActor,
     albumId: string,
     photoId: string | null,
   ): Promise<AlbumDetail | null>;
@@ -108,21 +118,29 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
     return folders;
   }
 
+  function canAccessAlbum(actor: AlbumActor, albumOwnerUserId: string): boolean {
+    const resolved = resolveActor(actor);
+    return resolved.isAdmin || albumOwnerUserId === resolved.userId;
+  }
+
   return {
-    async list(ownerUserId) {
-      return deps.repository.listAlbums(ownerUserId);
+    async list(actor) {
+      const resolved = resolveActor(actor);
+      return deps.repository.listAlbums(resolved.isAdmin ? null : resolved.userId);
     },
 
-    async stats(ownerUserId) {
-      return deps.repository.getOrganizerStats(ownerUserId);
+    async stats(actor) {
+      const resolved = resolveActor(actor);
+      return deps.repository.getOrganizerStats(resolved.isAdmin ? null : resolved.userId);
     },
 
-    async create(ownerUserId, input) {
+    async create(actor, input) {
+      const { userId } = resolveActor(actor);
       const folders = await resolveFolders(input.folders);
-      const records = await deps.repository.ensureDriveFolders(ownerUserId, folders);
+      const records = await deps.repository.ensureDriveFolders(userId, folders);
 
       const album = await deps.repository.createAlbum({
-        ownerUserId,
+        ownerUserId: userId,
         title: input.title.trim(),
         slug: createAlbumSlug(input.title),
         folderIds: records.map((record) => record.id),
@@ -138,17 +156,17 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
       return album;
     },
 
-    async detail(ownerUserId, albumId) {
+    async detail(actor, albumId) {
       const album = await deps.repository.getAlbum(albumId);
-      if (!album || album.ownerUserId !== ownerUserId) {
+      if (!album || !canAccessAlbum(actor, album.ownerUserId)) {
         return null;
       }
       return deps.repository.getAlbumDetail(albumId);
     },
 
-    async reindex(ownerUserId, albumId, mode = "full") {
+    async reindex(actor, albumId, mode = "full") {
       const album = await deps.repository.getAlbum(albumId);
-      if (!album || album.ownerUserId !== ownerUserId) {
+      if (!album || !canAccessAlbum(actor, album.ownerUserId)) {
         return false;
       }
 
@@ -157,9 +175,10 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
       return true;
     },
 
-    async update(ownerUserId, albumId, input) {
+    async update(actor, albumId, input) {
+      const resolved = resolveActor(actor);
       const album = await deps.repository.getAlbum(albumId);
-      if (!album || album.ownerUserId !== ownerUserId) {
+      if (!album || !canAccessAlbum(actor, album.ownerUserId)) {
         return null;
       }
 
@@ -174,7 +193,7 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
 
       if (input.folders) {
         const folders = await resolveFolders(input.folders);
-        const records = await deps.repository.ensureDriveFolders(ownerUserId, folders);
+        const records = await deps.repository.ensureDriveFolders(resolved.userId, folders);
         await deps.repository.replaceFolders(
           albumId,
           records.map((record) => record.id),
@@ -192,9 +211,9 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
       return deps.repository.getAlbumDetail(albumId);
     },
 
-    async remove(ownerUserId, albumId) {
+    async remove(actor, albumId) {
       const album = await deps.repository.getAlbum(albumId);
-      if (!album || album.ownerUserId !== ownerUserId) {
+      if (!album || !canAccessAlbum(actor, album.ownerUserId)) {
         return false;
       }
 
@@ -202,17 +221,17 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
       return true;
     },
 
-    async photos(ownerUserId, albumId) {
+    async photos(actor, albumId) {
       const album = await deps.repository.getAlbum(albumId);
-      if (!album || album.ownerUserId !== ownerUserId) {
+      if (!album || !canAccessAlbum(actor, album.ownerUserId)) {
         return null;
       }
       return { photos: await deps.repository.listAlbumPhotos(albumId) };
     },
 
-    async reorderPhotos(ownerUserId, albumId, photoIds) {
+    async reorderPhotos(actor, albumId, photoIds) {
       const album = await deps.repository.getAlbum(albumId);
-      if (!album || album.ownerUserId !== ownerUserId) {
+      if (!album || !canAccessAlbum(actor, album.ownerUserId)) {
         return null;
       }
 
@@ -232,9 +251,9 @@ export function createAlbumService(deps: AlbumServiceDeps): AlbumService {
       return { photos: await deps.repository.listAlbumPhotos(albumId) };
     },
 
-    async setCover(ownerUserId, albumId, photoId) {
+    async setCover(actor, albumId, photoId) {
       const album = await deps.repository.getAlbum(albumId);
-      if (!album || album.ownerUserId !== ownerUserId) {
+      if (!album || !canAccessAlbum(actor, album.ownerUserId)) {
         return null;
       }
 

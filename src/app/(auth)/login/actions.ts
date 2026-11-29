@@ -43,15 +43,6 @@ function safeRedirectPath(raw: FormDataEntryValue | null): string {
   }
 }
 
-/** Request headers carrying the session cookie just issued by sign-in. */
-function requestHeadersFromSignIn(headers: Headers): Headers | null {
-  const cookie = headers
-    .getSetCookie()
-    .map((entry) => entry.split(";")[0])
-    .join("; ");
-  return cookie ? new Headers({ cookie }) : null;
-}
-
 export async function loginAction(
   _state: LoginState,
   formData: FormData,
@@ -70,28 +61,15 @@ export async function loginAction(
   }
 
   try {
-    const { headers: signInHeaders, response } = await getAuth().api.signInEmail({
+    await getAuth().api.signInEmail({
       body: {
         email: parsed.data.email.toLowerCase(),
         password: parsed.data.password,
       },
       returnHeaders: true,
     });
-
-    if (response.user.role !== "admin") {
-      // Sign-in has already issued a session; revoke it so a rejected account is
-      // not left signed in. nextCookies clears the cookie when sign-out responds.
-      const sessionHeaders = requestHeadersFromSignIn(signInHeaders);
-      if (sessionHeaders) {
-        await getAuth().api.signOut({ headers: sessionHeaders });
-      }
-      return {
-        error: "This account does not have organizer access.",
-        fields: { email: parsed.data.email },
-      };
-    }
   } catch {
-    // Same message for unknown email, wrong password, and rate limiting.
+    // Same message for unknown email, wrong password, disabled account, and rate limiting.
     return {
       error: "Invalid email or password.",
       fields: { email: parsed.data.email },

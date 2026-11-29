@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 
 import { AdminShell } from "@/features/admin/admin-shell";
-import { requireAdmin } from "@/server/auth/session";
+import { requireUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { organizations } from "@/server/db/schema";
 
@@ -13,7 +13,7 @@ export const instant = false;
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   // Auth-gated: skip prerendering entirely and resolve the session per request.
   await connection();
-  const session = await requireAdmin();
+  const session = await requireUser();
 
   // A failed lookup must not take the whole shell down: the name falls back and
   // the page's own query surfaces the error inside the segment boundary.
@@ -35,6 +35,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       organizationName={organizationName}
       userName={session.user.name}
       userEmail={session.user.email}
+      userRole={session.user.role}
       signOutAction={signOutAction}
     >
       {children}

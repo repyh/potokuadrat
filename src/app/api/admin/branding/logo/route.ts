@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { getAdminSession } from "@/server/auth/api";
+import { requireApiAdmin } from "@/server/auth/api";
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const MIME_TO_EXT: Record<string, string> = {
@@ -16,9 +16,9 @@ function brandingDir(): string {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await getAdminSession();
-  if (!session) {
-    return Response.json({ error: "Unauthorized." }, { status: 401 });
+  const auth = await requireApiAdmin();
+  if (!auth.ok) {
+    return auth.response;
   }
 
   let formData: FormData;
