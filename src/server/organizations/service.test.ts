@@ -88,4 +88,63 @@ describe("organization service", () => {
     expect(settings.stripMetadata).toBe(false);
     expect(settings.updatedAt).toBe("2026-11-16T10:00:00.000Z");
   });
+
+  it("records a privacy audit event with affected share count when stripMetadata changes", async () => {
+    const update = vi.fn(async () => ({
+      ...row,
+      stripMetadata: false,
+      updatedAt: new Date("2026-11-16T10:00:00Z"),
+    }));
+    const countInheritingShares = vi.fn(async () => 4);
+    const record = vi.fn(async () => {});
+    const service = createOrganizationService({
+      repository: repository({ update, countInheritingShares }),
+      audit: { record },
+    });
+
+    await service.update(
+      { name: "Studio", stripMetadata: false },
+      { userId: "admin-1", email: "admin@example.com" },
+    );
+
+    expect(countInheritingShares).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith({
+      actor: { userId: "admin-1", email: "admin@example.com" },
+      category: "privacy",
+      action: "organization.strip_metadata.updated",
+      targetType: "organization",
+      targetId: "org-1",
+      targetLabel: "Studio",
+      scope: "organization",
+      beforeValue: "enabled",
+      afterValue: "disabled",
+      affectedCount: 4,
+      metadata: {
+        beforeStripMetadata: true,
+        afterStripMetadata: false,
+        affectedShareCount: 4,
+      },
+    });
+  });
+
+  it("does not record a privacy audit event when stripMetadata is unchanged", async () => {
+    const update = vi.fn(async () => ({
+      ...row,
+      name: "Renamed Studio",
+    }));
+    const countInheritingShares = vi.fn(async () => 4);
+    const record = vi.fn(async () => {});
+    const service = createOrganizationService({
+      repository: repository({ update, countInheritingShares }),
+      audit: { record },
+    });
+
+    await service.update(
+      { name: "Renamed Studio", stripMetadata: true },
+      { userId: "admin-1", email: "admin@example.com" },
+    );
+
+    expect(countInheritingShares).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
 });

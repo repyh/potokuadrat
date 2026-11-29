@@ -1,4 +1,5 @@
 import type { TeamMember } from "@/contracts/team";
+import type { AuditActor } from "@/server/audit/types";
 import { jsonError, requireApiAdmin } from "@/server/auth/api";
 import { teamErrorResponse } from "@/server/team/http";
 import { getTeamService } from "@/server/team/runtime";
@@ -6,14 +7,14 @@ import { disableUserBodySchema, userIdSchema } from "@/server/team/validation";
 
 type Context = { params: Promise<{ id: string }> };
 
-async function handleDisable(id: string): Promise<Response> {
+async function handleDisable(id: string, actor: AuditActor): Promise<Response> {
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) {
     return jsonError(404, "User not found.");
   }
 
   try {
-    const member: TeamMember = await getTeamService().disableUser(parsedId.data);
+    const member: TeamMember = await getTeamService().disableUser(parsedId.data, actor);
     return Response.json({ member });
   } catch (error) {
     return teamErrorResponse(error, "Could not disable the user.");
@@ -27,7 +28,10 @@ export async function DELETE(_request: Request, { params }: Context): Promise<Re
   }
 
   const { id } = await params;
-  return handleDisable(id);
+  return handleDisable(id, {
+    userId: auth.session.user.id,
+    email: auth.session.user.email,
+  });
 }
 
 export async function PATCH(request: Request, { params }: Context): Promise<Response> {
@@ -49,5 +53,8 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
   }
 
   const { id } = await params;
-  return handleDisable(id);
+  return handleDisable(id, {
+    userId: auth.session.user.id,
+    email: auth.session.user.email,
+  });
 }

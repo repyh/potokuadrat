@@ -64,18 +64,18 @@ export type AcceptInvitationRecordResult =
   | { status: "email_exists" };
 
 export type UpdateRoleRecordResult =
-  | { status: "updated"; member: TeamMemberRecord }
+  | { status: "updated"; member: TeamMemberRecord; previousRole?: UserRole }
   | { status: "not_found" }
   | { status: "disabled" }
   | { status: "last_admin" };
 
 export type ResetPasswordRecordResult =
-  | { status: "updated" }
+  | { status: "updated"; email?: string; name?: string }
   | { status: "not_found" }
   | { status: "disabled" };
 
 export type DisableUserRecordResult =
-  | { status: "disabled"; member: TeamMemberRecord }
+  | { status: "disabled"; member: TeamMemberRecord; wasAlreadyDisabled?: boolean }
   | { status: "not_found" }
   | { status: "last_admin" };
 
@@ -383,14 +383,19 @@ export function createDrizzleTeamRepository(db: Database): TeamRepository {
         if (!member) {
           return { status: "not_found" };
         }
-        return { status: "updated", member };
+        return { status: "updated", member, previousRole: target.role };
       });
     },
 
     async resetUserPassword(userId, passwordHash, now, generateId) {
       return db.transaction(async (tx) => {
         const [target] = await tx
-          .select({ id: users.id, disabledAt: users.disabledAt })
+          .select({
+            id: users.id,
+            email: users.email,
+            name: users.name,
+            disabledAt: users.disabledAt,
+          })
           .from(users)
           .where(eq(users.id, userId))
           .for("update")
@@ -425,7 +430,7 @@ export function createDrizzleTeamRepository(db: Database): TeamRepository {
         await tx.delete(sessions).where(eq(sessions.userId, userId));
         await tx.update(users).set({ updatedAt: now }).where(eq(users.id, userId));
 
-        return { status: "updated" };
+        return { status: "updated", email: target.email, name: target.name };
       });
     },
 
@@ -456,7 +461,8 @@ export function createDrizzleTeamRepository(db: Database): TeamRepository {
           }
         }
 
-        if (target.disabledAt === null) {
+        const wasAlreadyDisabled = target.disabledAt !== null;
+        if (!wasAlreadyDisabled) {
           await tx
             .update(users)
             .set({ disabledAt: now, updatedAt: now })
@@ -469,7 +475,7 @@ export function createDrizzleTeamRepository(db: Database): TeamRepository {
         if (!member) {
           return { status: "not_found" };
         }
-        return { status: "disabled", member };
+        return { status: "disabled", member, wasAlreadyDisabled };
       });
     },
   };

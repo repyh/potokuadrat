@@ -2,6 +2,7 @@ import "server-only";
 
 import type {
   CreateShareInput,
+  DownloadQuality,
   IssuedMagicLink,
   ShareDetail,
   ShareIndexPage,
@@ -12,6 +13,8 @@ import type {
 } from "@/contracts/share";
 import type { UserRole } from "@/contracts/team";
 
+import { safeRecordAudit } from "@/server/audit/service";
+import type { AuditActor, AuditWriter } from "@/server/audit/types";
 import { redactMailError } from "@/server/mail/redact";
 
 import type {
@@ -51,6 +54,8 @@ export interface ShareAdminDeps {
   now?: () => Date;
   /** Best-effort hook fired after issuing or reissuing a magic link (e.g. SMTP queue). */
   onMagicLinkIssued?: (event: MagicLinkIssuedEvent) => Promise<void>;
+  /** Optional audit writer for recording privacy and share-access events. */
+  audit?: AuditWriter;
 }
 
 export interface CreateShareResult {
@@ -58,13 +63,66 @@ export interface CreateShareResult {
   links: IssuedMagicLink[];
 }
 
-export type ShareActor = string | { userId: string; role: UserRole };
+export type ShareActor = string | { userId: string; role: UserRole; email?: string };
 
 function ownerScopeFor(actor: ShareActor): string | null {
   if (typeof actor === "string") {
     return actor;
   }
   return actor.role === "admin" ? null : actor.userId;
+}
+
+function auditActorFor(actor: ShareActor): AuditActor {
+  if (typeof actor === "string") {
+    return { userId: actor, email: "" };
+  }
+  return { userId: actor.userId, email: actor.email ?? "" };
+}
+
+function formatStripMetadataOverride(value: boolean | null): string {
+  if (value === null) {
+    return "inherit";
+  }
+  return value ? "enabled" : "disabled";
+}
+
+function formatQualities(qualities: readonly DownloadQuality[]): string {
+  return [...qualities].sort().join("+");
+}
+
+function sameQualities(
+  a: readonly DownloadQuality[],
+  b: readonly DownloadQuality[],
+): boolean {
+  return formatQualities(a) === formatQualities(b);
+}
+
+function sameInstant(a: Date | null, b: Date | null): boolean {
+  if (a === null && b === null) {
+    return true;
+  }
+  if (a === null || b === null) {
+    return false;
+  }
+  return a.getTime() === b.getTime();
+}
+
+function formatExpiry(value: Date | null): string {
+  return value ? value.toISOString() : "never";
+}
+
+function formatShareAccessSnapshot(row: {
+  mode: string;
+  allowDownload: boolean;
+  allowedQualities: readonly DownloadQuality[];
+  expiresAt: Date | null;
+}): string {
+  return [
+    `mode=${row.mode}`,
+    `download=${row.allowDownload ? "enabled" : "disabled"}`,
+    `qualities=${formatQualities(row.allowedQualities)}`,
+    `expires=${formatExpiry(row.expiresAt)}`,
+  ].join(", ");
 }
 
 export interface ShareAdminService {
@@ -255,6 +313,117 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
     if (!detail) {
       throw new ShareNotFoundError();
     }
+
+    const auditActor = auditActorFor(actor);
+
+    if (input.stripMetadata !== undefined) {
+      const beforeStrip = owned.stripMetadata ?? null;
+      if (beforeStrip !== detail.stripMetadata) {
+        await safeRecordAudit(deps.audit, {
+          actor: auditActor,
+          category: "privacy",
+          action: "share.strip_metadata.updated",
+          targetType: "share",
+          targetId: detail.id,
+          targetLabel: detail.slug,
+          scope: "share",
+          beforeValue: formatStripMetadataOverride(beforeStrip),
+          afterValue: formatStripMetadataOverride(detail.stripMetadata),
+          affectedCount: 1,
+          metadata: {
+            albumId: detail.albumId,
+            shareSlug: detail.slug,
+            beforeStripMetadata: beforeStrip,
+            afterStripMetadata: detail.stripMetadata,
+          },
+        });
+      }
+    }
+
+    const changedFields: string[] = [];
+    const beforeParts: string[] = [];
+    const afterParts: string[] = [];
+    const beforeMeta: Record<string, unknown> = {};
+    const afterMeta: Record<string, unknown> = {};
+
+    if (input.mode !== undefined && owned.mode !== detail.mode) {
+      changedFields.push("mode");
+      beforeParts.push(`mode=${owned.mode}`);
+      afterParts.push(`mode=${detail.mode}`);
+      beforeMeta.mode = owned.mode;
+      afterMeta.mode = detail.mode;
+    }
+
+    if (
+      input.allowDownload !== undefined &&
+      (owned.allowDownload === undefined || owned.allowDownload !== detail.allowDownload)
+    ) {
+      changedFields.push("allowDownload");
+      if (owned.allowDownload !== undefined) {
+        beforeParts.push(`download=${owned.allowDownload ? "enabled" : "disabled"}`);
+        beforeMeta.allowDownload = owned.allowDownload;
+      }
+      afterParts.push(`download=${detail.allowDownload ? "enabled" : "disabled"}`);
+      afterMeta.allowDownload = detail.allowDownload;
+    }
+
+    if (
+      input.allowedQualities !== undefined &&
+      (owned.allowedQualities === undefined ||
+        !sameQualities(owned.allowedQualities, detail.allowedQualities))
+    ) {
+      changedFields.push("allowedQualities");
+      if (owned.allowedQualities !== undefined) {
+        beforeParts.push(`qualities=${formatQualities(owned.allowedQualities)}`);
+        beforeMeta.allowedQualities = owned.allowedQualities;
+      }
+      afterParts.push(`qualities=${formatQualities(detail.allowedQualities)}`);
+      afterMeta.allowedQualities = detail.allowedQualities;
+    }
+
+    if (
+      input.expiresAt !== undefined &&
+      (owned.expiresAt === undefined || !sameInstant(owned.expiresAt, detail.expiresAt))
+    ) {
+      changedFields.push("expiresAt");
+      if (owned.expiresAt !== undefined) {
+        beforeParts.push(`expires=${formatExpiry(owned.expiresAt)}`);
+        beforeMeta.expiresAt = owned.expiresAt?.toISOString() ?? null;
+      }
+      afterParts.push(`expires=${formatExpiry(detail.expiresAt)}`);
+      afterMeta.expiresAt = detail.expiresAt?.toISOString() ?? null;
+    }
+
+    if (input.password) {
+      changedFields.push("password");
+      beforeParts.push(`password=${owned.hasPassword ? "set" : "none"}`);
+      afterParts.push("password=updated");
+      beforeMeta.hasPassword = owned.hasPassword;
+      afterMeta.hasPassword = true;
+    }
+
+    if (changedFields.length > 0) {
+      await safeRecordAudit(deps.audit, {
+        actor: auditActor,
+        category: "share_access",
+        action: "share.access.updated",
+        targetType: "share",
+        targetId: detail.id,
+        targetLabel: detail.slug,
+        scope: "share",
+        beforeValue: beforeParts.length > 0 ? beforeParts.join(", ") : null,
+        afterValue: afterParts.join(", "),
+        affectedCount: 1,
+        metadata: {
+          albumId: detail.albumId,
+          shareSlug: detail.slug,
+          changedFields,
+          before: beforeMeta,
+          after: afterMeta,
+        },
+      });
+    }
+
     return toDetail(detail);
   }
 
@@ -343,6 +512,51 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
           }
         }
 
+        const auditActor = auditActorFor(actor);
+        await safeRecordAudit(deps.audit, {
+          actor: auditActor,
+          category: "share_access",
+          action: "share.created",
+          targetType: "share",
+          targetId: detail.id,
+          targetLabel: detail.slug,
+          scope: "share",
+          beforeValue: null,
+          afterValue: formatShareAccessSnapshot(detail),
+          affectedCount: 1,
+          metadata: {
+            albumId: detail.albumId,
+            shareSlug: detail.slug,
+            mode: detail.mode,
+            allowDownload: detail.allowDownload,
+            allowedQualities: detail.allowedQualities,
+            expiresAt: detail.expiresAt?.toISOString() ?? null,
+            stripMetadata: detail.stripMetadata,
+            recipientCount: links.length,
+          },
+        });
+
+        if (detail.stripMetadata !== null) {
+          await safeRecordAudit(deps.audit, {
+            actor: auditActor,
+            category: "privacy",
+            action: "share.strip_metadata.updated",
+            targetType: "share",
+            targetId: detail.id,
+            targetLabel: detail.slug,
+            scope: "share",
+            beforeValue: "inherit",
+            afterValue: formatStripMetadataOverride(detail.stripMetadata),
+            affectedCount: 1,
+            metadata: {
+              albumId: detail.albumId,
+              shareSlug: detail.slug,
+              beforeStripMetadata: null,
+              afterStripMetadata: detail.stripMetadata,
+            },
+          });
+        }
+
         return { share: toDetail(detail), links };
       } catch (error) {
         // Do not leave a half-created share behind when recipient issuance fails.
@@ -359,6 +573,23 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
 
       if (!owned.revokedAt) {
         await deps.repository.revokeShare(shareId, now());
+        await safeRecordAudit(deps.audit, {
+          actor: auditActorFor(actor),
+          category: "share_access",
+          action: "share.revoked",
+          targetType: "share",
+          targetId: shareId,
+          targetLabel: owned.slug,
+          scope: "share",
+          beforeValue: "active",
+          afterValue: "revoked",
+          affectedCount: 1,
+          metadata: {
+            albumId: owned.albumId,
+            shareSlug: owned.slug,
+            mode: owned.mode,
+          },
+        });
       }
       return true;
     },

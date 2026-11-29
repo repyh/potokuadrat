@@ -18,7 +18,10 @@ export async function DELETE(_request: Request, { params }: Context): Promise<Re
   }
 
   try {
-    const deleted = await getTeamService().cancelInvitation(parsedId.data);
+    const deleted = await getTeamService().cancelInvitation(parsedId.data, {
+      userId: auth.session.user.id,
+      email: auth.session.user.email,
+    });
     if (!deleted) {
       return jsonError(404, "Invitation not found.");
     }

@@ -9,3 +9,5 @@ export const thumbStatus = pgEnum("thumb_status", ["pending", "ready", "failed",
 export const shareMode = pgEnum("share_mode", ["public", "password", "magic_link"]);
 
 export const downloadQuality = pgEnum("download_quality", ["original", "web"]);
+
+export const auditCategory = pgEnum("audit_category", ["privacy", "share_access", "users"]);

@@ -36,6 +36,13 @@
       "when": 1795971938800,
       "tag": "0004_user_rbac_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795973338829,
+      "tag": "0005_audit_events",
+      "breakpoints": true
     }
   ]
 }

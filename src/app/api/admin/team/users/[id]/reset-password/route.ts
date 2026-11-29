@@ -30,10 +30,16 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
   }
 
   try {
-    await getTeamService().resetPassword({
-      userId: parsedId.data,
-      newPassword: parsed.data.newPassword,
-    });
+    await getTeamService().resetPassword(
+      {
+        userId: parsedId.data,
+        newPassword: parsed.data.newPassword,
+      },
+      {
+        userId: auth.session.user.id,
+        email: auth.session.user.email,
+      },
+    );
     return Response.json({ ok: true, userId: parsedId.data });
   } catch (error) {
     return teamErrorResponse(error, "Could not reset the user password.");

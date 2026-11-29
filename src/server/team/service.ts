@@ -13,6 +13,8 @@ import type {
   UpdateUserRoleInput,
   UserRole,
 } from "@/contracts/team";
+import { safeRecordAudit } from "@/server/audit/service";
+import type { AuditActor, AuditWriter } from "@/server/audit/types";
 import { redactMailError } from "@/server/mail/redact";
 import type { RateLimiter } from "@/server/shares/rate-limit";
 
@@ -103,18 +105,20 @@ export interface TeamServiceDeps {
    * Throwing is caught and treated as `emailed: false` so admins still get the copyable URL.
    */
   deliverInvite?: (event: InviteIssuedEvent) => Promise<boolean>;
+  /** Optional audit writer for recording team and user-management events. */
+  audit?: AuditWriter;
 }
 
 export interface TeamService {
   overview(): Promise<TeamOverviewResponse>;
   inviteUser(inviter: InviterContext, input: InviteUserInput): Promise<IssuedUserInvite>;
   resendInvitation(inviter: InviterContext, invitationId: string): Promise<IssuedUserInvite>;
-  cancelInvitation(invitationId: string): Promise<boolean>;
+  cancelInvitation(invitationId: string, actor?: AuditActor): Promise<boolean>;
   previewInvitation(token: string): Promise<InvitationPreview>;
   acceptInvitation(input: AcceptInvitationInput): Promise<AcceptedInvitationResult>;
-  updateRole(input: UpdateUserRoleInput): Promise<TeamMember>;
-  resetPassword(input: ResetUserPasswordInput): Promise<void>;
-  disableUser(userId: string): Promise<TeamMember>;
+  updateRole(input: UpdateUserRoleInput, actor?: AuditActor): Promise<TeamMember>;
+  resetPassword(input: ResetUserPasswordInput, actor?: AuditActor): Promise<void>;
+  disableUser(userId: string, actor?: AuditActor): Promise<TeamMember>;
 }
 
 function toIsoOrNull(value: Date | string | null | undefined): string | null {
@@ -237,6 +241,25 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
         invitedByEmail: inviter.email,
       });
 
+      await safeRecordAudit(deps.audit, {
+        actor: { userId: inviter.userId, email: inviter.email },
+        category: "users",
+        action: "user.invited",
+        targetType: "invitation",
+        targetId: invitation.id,
+        targetLabel: invitation.email,
+        scope: "team",
+        beforeValue: null,
+        afterValue: invitation.role,
+        affectedCount: 1,
+        metadata: {
+          email: invitation.email,
+          role: invitation.role,
+          expiresAt: invitation.expiresAt,
+          emailed,
+        },
+      });
+
       return { invitation, inviteUrl, emailed };
     },
 
@@ -274,11 +297,46 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
         invitedByEmail: inviter.email,
       });
 
+      await safeRecordAudit(deps.audit, {
+        actor: { userId: inviter.userId, email: inviter.email },
+        category: "users",
+        action: "user.invitation.resent",
+        targetType: "invitation",
+        targetId: invitation.id,
+        targetLabel: invitation.email,
+        scope: "team",
+        beforeValue: existing.expiresAt.toISOString(),
+        afterValue: invitation.expiresAt,
+        affectedCount: 1,
+        metadata: {
+          email: invitation.email,
+          role: invitation.role,
+          emailed,
+        },
+      });
+
       return { invitation, inviteUrl, emailed };
     },
 
-    async cancelInvitation(invitationId) {
-      return deps.repository.deletePendingInvitation(invitationId);
+    async cancelInvitation(invitationId, actor) {
+      const existing = await deps.repository.findInvitationById(invitationId);
+      const deleted = await deps.repository.deletePendingInvitation(invitationId);
+      if (deleted) {
+        await safeRecordAudit(deps.audit, {
+          actor,
+          category: "users",
+          action: "user.invitation.cancelled",
+          targetType: "invitation",
+          targetId: invitationId,
+          targetLabel: existing?.email ?? invitationId,
+          scope: "team",
+          beforeValue: existing ? `pending (${existing.role})` : "pending",
+          afterValue: "cancelled",
+          affectedCount: 1,
+          metadata: existing ? { email: existing.email, role: existing.role } : null,
+        });
+      }
+      return deleted;
     },
 
     async previewInvitation(token) {
@@ -337,10 +395,28 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
         throw new TeamConflictError("An account with this email already exists.");
       }
 
+      await safeRecordAudit(deps.audit, {
+        actor: { userId: result.user.id, email: result.user.email },
+        category: "users",
+        action: "user.invitation.accepted",
+        targetType: "user",
+        targetId: result.user.id,
+        targetLabel: result.user.email,
+        scope: "user",
+        beforeValue: "invited",
+        afterValue: result.user.role,
+        affectedCount: 1,
+        metadata: {
+          userName: result.user.name,
+          email: result.user.email,
+          role: result.user.role,
+        },
+      });
+
       return result.user;
     },
 
-    async updateRole(input) {
+    async updateRole(input, actor) {
       const result = await deps.repository.updateUserRole(input.userId, input.role, now());
 
       if (result.status === "not_found") {
@@ -353,10 +429,31 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
         throw new TeamConflictError("Cannot demote the last active admin.");
       }
 
+      if (result.previousRole === undefined || result.previousRole !== result.member.role) {
+        await safeRecordAudit(deps.audit, {
+          actor,
+          category: "users",
+          action: "user.role.updated",
+          targetType: "user",
+          targetId: result.member.id,
+          targetLabel: result.member.email,
+          scope: "user",
+          beforeValue: result.previousRole ?? null,
+          afterValue: result.member.role,
+          affectedCount: 1,
+          metadata: {
+            userName: result.member.name,
+            email: result.member.email,
+            previousRole: result.previousRole ?? null,
+            role: result.member.role,
+          },
+        });
+      }
+
       return toTeamMember(result.member);
     },
 
-    async resetPassword(input) {
+    async resetPassword(input, actor) {
       if (input.newPassword.length < 10 || input.newPassword.length > 128) {
         throw new TeamValidationError("Use between 10 and 128 characters for the password.");
       }
@@ -375,9 +472,27 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
       if (result.status === "disabled") {
         throw new TeamConflictError("Cannot reset password for a disabled account.");
       }
+
+      await safeRecordAudit(deps.audit, {
+        actor,
+        category: "users",
+        action: "user.password.reset",
+        targetType: "user",
+        targetId: input.userId,
+        targetLabel: result.email ?? input.userId,
+        scope: "user",
+        beforeValue: null,
+        afterValue: "password_reset",
+        affectedCount: 1,
+        metadata: {
+          email: result.email ?? null,
+          userName: result.name ?? null,
+          sessionsRevoked: true,
+        },
+      });
     },
 
-    async disableUser(userId) {
+    async disableUser(userId, actor) {
       const result = await deps.repository.disableUser(userId, now());
 
       if (result.status === "not_found") {
@@ -385,6 +500,26 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
       }
       if (result.status === "last_admin") {
         throw new TeamConflictError("Cannot remove or disable the last active admin.");
+      }
+
+      if (!result.wasAlreadyDisabled) {
+        await safeRecordAudit(deps.audit, {
+          actor,
+          category: "users",
+          action: "user.disabled",
+          targetType: "user",
+          targetId: result.member.id,
+          targetLabel: result.member.email,
+          scope: "user",
+          beforeValue: "active",
+          afterValue: "disabled",
+          affectedCount: 1,
+          metadata: {
+            userName: result.member.name,
+            email: result.member.email,
+            role: result.member.role,
+          },
+        });
       }
 
       return toTeamMember(result.member);

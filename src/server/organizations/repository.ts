@@ -1,10 +1,10 @@
 import "server-only";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import * as schema from "@/server/db/schema";
-import { organizations } from "@/server/db/schema";
+import { organizations, shares } from "@/server/db/schema";
 
 export interface OrganizationRecord {
   id: string;
@@ -31,6 +31,8 @@ export interface OrganizationRepository {
   /** Returns the organization row, creating the default one when it is missing. */
   ensure(name?: string): Promise<OrganizationRecord>;
   update(patch: OrganizationUpdate): Promise<OrganizationRecord>;
+  /** Counts active (non-revoked) shares inheriting the organization's strip_metadata default. */
+  countInheritingShares?(): Promise<number>;
 }
 
 type Database = NodePgDatabase<typeof schema>;
@@ -88,6 +90,14 @@ export function createDrizzleOrganizationRepository(db: Database): OrganizationR
 
         return updated;
       });
+    },
+
+    async countInheritingShares() {
+      const [row] = await db
+        .select({ value: sql<number>`count(*)`.mapWith(Number) })
+        .from(shares)
+        .where(and(isNull(shares.stripMetadata), isNull(shares.revokedAt)));
+      return row?.value ?? 0;
     },
   };
 }
