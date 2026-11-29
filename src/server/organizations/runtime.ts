@@ -10,8 +10,12 @@ import { createOrganizationService } from "./service";
 let repository: OrganizationRepository | null = null;
 let service: OrganizationService | null = null;
 
-export function getOrganizationService(): OrganizationService {
+export function getOrganizationRepository(): OrganizationRepository {
   repository ??= createDrizzleOrganizationRepository(getDb());
-  service ??= createOrganizationService({ repository });
+  return repository;
+}
+
+export function getOrganizationService(): OrganizationService {
+  service ??= createOrganizationService({ repository: getOrganizationRepository() });
   return service;
 }

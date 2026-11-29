@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -144,5 +144,31 @@ describe("createThumbnailCache", () => {
 
     expect(removed).toBe(1);
     expect(await readdir(dir)).toHaveLength(2);
+  });
+
+  it("promotes cached entries on read so enforceLimits evicts the least-recently-used file", async () => {
+    const cache = createThumbnailCache({ dir, drive: fakeDrive(), maxFiles: 2 });
+
+    const first = await cache.get({ id: "file00000001", thumbnailLink: null }, 400, "clean");
+    const second = await cache.get({ id: "file00000002", thumbnailLink: null }, 400, "clean");
+    const third = await cache.get({ id: "file00000003", thumbnailLink: null }, 400, "clean");
+
+    const baseMs = Date.now() - 60_000;
+    await utimes(first.file, new Date(baseMs), new Date(baseMs));
+    await utimes(second.file, new Date(baseMs + 10_000), new Date(baseMs + 10_000));
+    await utimes(third.file, new Date(baseMs + 20_000), new Date(baseMs + 20_000));
+
+    // Reading the oldest entry promotes its mtime, making the second entry the LRU item.
+    const hit = await cache.get({ id: "file00000001", thumbnailLink: null }, 400, "clean");
+    expect(hit.fromCache).toBe(true);
+    expect((await stat(first.file)).mtimeMs).toBeGreaterThan(baseMs + 20_000);
+
+    const removed = await cache.enforceLimits();
+
+    expect(removed).toBe(1);
+    expect((await readdir(dir)).sort()).toEqual([
+      "file00000001-400-clean.jpg",
+      "file00000003-400-clean.jpg",
+    ]);
   });
 });

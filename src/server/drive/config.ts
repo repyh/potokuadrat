@@ -4,6 +4,12 @@ import { readFile } from "node:fs/promises";
 
 import type { ServiceAccount } from "./jwt";
 
+export interface ThumbCacheConfig {
+  dir: string;
+  maxBytes: number;
+  maxFiles: number;
+}
+
 export interface DriveConfig {
   keyFile: string;
   /** Nested folder levels below an album folder. */
@@ -27,6 +33,23 @@ function positiveInt(value: string | undefined, fallback: number, name: string):
   return parsed;
 }
 
+export function readStripMetadataFallback(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  const stripSetting = (env.STRIP_METADATA ?? "1").trim().toLowerCase();
+  return !["0", "false", "no"].includes(stripSetting);
+}
+
+export function readThumbCacheConfig(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ThumbCacheConfig {
+  return {
+    dir: env.THUMB_CACHE_DIR?.trim() || ".cache/thumbs",
+    maxBytes: positiveInt(env.THUMB_CACHE_MAX_BYTES, 5 * 1024 ** 3, "THUMB_CACHE_MAX_BYTES"),
+    maxFiles: positiveInt(env.THUMB_CACHE_MAX_FILES, 200_000, "THUMB_CACHE_MAX_FILES"),
+  };
+}
+
 export function readDriveConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): DriveConfig {
@@ -35,16 +58,16 @@ export function readDriveConfig(
     throw new Error("GOOGLE_DRIVE_KEY_FILE must point at a service-account JSON key.");
   }
 
-  const stripSetting = (env.STRIP_METADATA ?? "1").trim().toLowerCase();
+  const cache = readThumbCacheConfig(env);
 
   return {
     keyFile,
     indexMaxDepth: positiveInt(env.DRIVE_INDEX_MAX_DEPTH, 5, "DRIVE_INDEX_MAX_DEPTH"),
     concurrency: positiveInt(env.DRIVE_CONCURRENCY, 4, "DRIVE_CONCURRENCY"),
-    cacheDir: env.THUMB_CACHE_DIR?.trim() || ".cache/thumbs",
-    cacheMaxBytes: positiveInt(env.THUMB_CACHE_MAX_BYTES, 5 * 1024 ** 3, "THUMB_CACHE_MAX_BYTES"),
-    cacheMaxFiles: positiveInt(env.THUMB_CACHE_MAX_FILES, 200_000, "THUMB_CACHE_MAX_FILES"),
-    stripMetadata: !["0", "false", "no"].includes(stripSetting),
+    cacheDir: cache.dir,
+    cacheMaxBytes: cache.maxBytes,
+    cacheMaxFiles: cache.maxFiles,
+    stripMetadata: readStripMetadataFallback(env),
   };
 }
 

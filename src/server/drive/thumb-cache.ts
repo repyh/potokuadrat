@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -51,6 +51,60 @@ function etagFor(mode: ThumbMode, body: Buffer): string {
   return `"${mode}-${body.length}-${digest}"`;
 }
 
+export interface ThumbCacheLimitsOptions {
+  dir: string;
+  /** Default: 5 GB. */
+  maxBytes?: number;
+  /** Default: 200 000 files. */
+  maxFiles?: number;
+}
+
+/**
+ * Removes the least-recently-used entries (`mtimeMs` ascending) until both caps hold.
+ * Returns how many files were deleted.
+ */
+export async function enforceThumbnailCacheLimits(
+  options: ThumbCacheLimitsOptions,
+): Promise<number> {
+  const dir = options.dir;
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const files: Array<{ name: string; size: number; mtimeMs: number }> = [];
+
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".jpg")) {
+      continue;
+    }
+    const info = await stat(join(dir, entry.name)).catch(() => null);
+    if (info) {
+      files.push({ name: entry.name, size: info.size, mtimeMs: info.mtimeMs });
+    }
+  }
+
+  let totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  let totalFiles = files.length;
+
+  if (totalFiles <= maxFiles && totalBytes <= maxBytes) {
+    return 0;
+  }
+
+  files.sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
+
+  let removed = 0;
+  for (const file of files) {
+    if (totalFiles <= maxFiles && totalBytes <= maxBytes) {
+      break;
+    }
+    await unlink(join(dir, file.name)).catch(() => {});
+    totalFiles -= 1;
+    totalBytes -= file.size;
+    removed += 1;
+  }
+
+  return removed;
+}
+
 /**
  * Disk-local thumbnail cache. The cache key includes width and metadata mode, so a
  * clean thumbnail and a raw one never share bytes or an ETag. Entries are safe to
@@ -78,6 +132,10 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
       return null;
     }
 
+    // Touch mtime on hit so enforceLimits() performs true LRU eviction instead of FIFO.
+    const now = new Date();
+    await utimes(file, now, now).catch(() => {});
+
     return {
       body,
       etag: etagFor(mode, body),
@@ -88,40 +146,7 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
   }
 
   async function enforceLimits(): Promise<number> {
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-    const files: Array<{ name: string; size: number; mtimeMs: number }> = [];
-
-    for (const entry of entries) {
-      if (!entry.isFile() || !entry.name.endsWith(".jpg")) {
-        continue;
-      }
-      const info = await stat(join(dir, entry.name)).catch(() => null);
-      if (info) {
-        files.push({ name: entry.name, size: info.size, mtimeMs: info.mtimeMs });
-      }
-    }
-
-    let totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-    let totalFiles = files.length;
-
-    if (totalFiles <= maxFiles && totalBytes <= maxBytes) {
-      return 0;
-    }
-
-    files.sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
-
-    let removed = 0;
-    for (const file of files) {
-      if (totalFiles <= maxFiles && totalBytes <= maxBytes) {
-        break;
-      }
-      await unlink(join(dir, file.name)).catch(() => {});
-      totalFiles -= 1;
-      totalBytes -= file.size;
-      removed += 1;
-    }
-
-    return removed;
+    return enforceThumbnailCacheLimits({ dir, maxBytes, maxFiles });
   }
 
   async function get(
