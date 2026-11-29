@@ -35,12 +35,15 @@ export const shares = pgTable(
     branding: jsonb("branding").$type<BrandingOverride>(),
     // null means "inherit the organization setting".
     stripMetadata: boolean("strip_metadata"),
+    // Set on soft-revoke so analytics and the unique slug reservation stay intact.
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex("shares_slug_unique").on(table.slug),
     index("shares_album_id_idx").on(table.albumId),
+    index("shares_revoked_at_idx").on(table.revokedAt),
   ],
 );
 

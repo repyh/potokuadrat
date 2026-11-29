@@ -22,6 +22,13 @@
       "when": 1794739186556,
       "tag": "0002_share_recipient_expires_at",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795968137037,
+      "tag": "0003_share_revoked_at",
+      "breakpoints": true
     }
   ]
 }

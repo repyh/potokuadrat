@@ -298,7 +298,8 @@ export function createDrizzleAlbumRepository(db: Database): AlbumRepository {
             shareCount: count(),
             expiringShareCount:
               sql<number>`count(*) filter (
-                where ${shares.expiresAt} is not null
+                where ${shares.revokedAt} is null
+                  and ${shares.expiresAt} is not null
                   and ${shares.expiresAt} > now()
                   and ${shares.expiresAt} <= now() + interval '7 days'
               )`.mapWith(Number),

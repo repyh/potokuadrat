@@ -24,6 +24,7 @@ export interface ShareRecord {
   mode: ShareMode;
   passwordHash: string | null;
   expiresAt: Date | null;
+  revokedAt: Date | null;
   allowDownload: boolean;
   allowedQualities: DownloadQuality[];
   stripMetadata: boolean | null;
@@ -203,6 +204,7 @@ export function createDrizzleShareRepository(db: Database): ShareRepository {
           mode: shares.mode,
           passwordHash: shares.passwordHash,
           expiresAt: shares.expiresAt,
+          revokedAt: shares.revokedAt,
           allowDownload: shares.allowDownload,
           allowedQualities: shares.allowedQualities,
           stripMetadata: shares.stripMetadata,

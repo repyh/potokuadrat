@@ -43,7 +43,7 @@ export async function generateMetadata({
   await connection();
   const { slug } = await params;
   const share = await getShareRepository().findBySlug(slug);
-  if (!share) {
+  if (!share || share.revokedAt) {
     return { title: "Unavailable — Potokuadrat" };
   }
 
@@ -95,6 +95,15 @@ async function loadSharePayload(slug: string): Promise<SharePagePayload> {
   const request = new Request("http://localhost", { headers: reqHeaders });
   const authorization = await authorizeShareRequest(repository, request, share);
   const access = resolveShareAccess(share, new Date(), authorization.authorized);
+
+  if (access === "unavailable") {
+    return {
+      state: { access, album: null, policy: null, resolvedBranding: null, preview: null },
+      initialPage: emptyPage,
+      initialFavoriteIds: [],
+      photographerName: null,
+    };
+  }
 
   if (access !== "ok") {
     const preview: GalleryPreview = {

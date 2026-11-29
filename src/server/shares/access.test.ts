@@ -29,6 +29,23 @@ describe("resolveShareAccess", () => {
     );
     expect(resolveShareAccess({ mode: "magic_link", expiresAt: null }, now, true)).toBe("ok");
   });
+
+  it("marks revoked shares unavailable even when authorized or expired", () => {
+    const revokedAt = new Date("2026-11-14T10:00:00Z");
+    expect(resolveShareAccess({ mode: "public", expiresAt: null, revokedAt }, now)).toBe(
+      "unavailable",
+    );
+    expect(resolveShareAccess({ mode: "password", expiresAt: null, revokedAt }, now, true)).toBe(
+      "unavailable",
+    );
+    expect(
+      resolveShareAccess(
+        { mode: "magic_link", expiresAt: new Date("2026-11-14T09:00:00Z"), revokedAt },
+        now,
+        true,
+      ),
+    ).toBe("unavailable");
+  });
 });
 
 describe("statusForAccess", () => {

@@ -12,6 +12,7 @@ const share: ShareRecord = {
   mode: "magic_link",
   passwordHash: null,
   expiresAt: null,
+  revokedAt: null,
   allowDownload: true,
   allowedQualities: ["original", "web"],
   stripMetadata: null,
@@ -123,6 +124,22 @@ describe("listFavorites", () => {
       status: 400,
       error: "This share keeps favorites in the browser.",
     });
+  });
+
+  it("404s a revoked share even with a live session cookie", async () => {
+    const repo = repository({
+      findBySlug: vi.fn(async () => ({
+        ...share,
+        revokedAt: new Date("2026-01-01T00:00:00Z"),
+      })),
+    });
+
+    expect(await listFavorites(repo, authorizedRequest(), "album-share")).toMatchObject({
+      ok: false,
+      status: 404,
+      error: "Share unavailable.",
+    });
+    expect(repo.findClientSession).not.toHaveBeenCalled();
   });
 });
 

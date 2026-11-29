@@ -20,6 +20,7 @@ const share: ShareRecord = {
   mode: "public",
   passwordHash: null,
   expiresAt: null,
+  revokedAt: null,
   allowDownload: true,
   allowedQualities: ["original", "web"],
   stripMetadata: null,
@@ -250,6 +251,23 @@ describe("prepareShareArchive", () => {
         drive(),
       ),
     ).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("404s a revoked share", async () => {
+    expect(
+      await prepareShareArchive(
+        repository({
+          findBySlug: vi.fn(async () => ({
+            ...share,
+            revokedAt: new Date("2026-01-01T00:00:00Z"),
+          })),
+        }),
+        request(),
+        "album-share",
+        new URLSearchParams(),
+        drive(),
+      ),
+    ).toMatchObject({ ok: false, status: 404, error: "Share unavailable." });
   });
 
   it("403s a quality the share does not allow", async () => {

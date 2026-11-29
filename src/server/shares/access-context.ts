@@ -18,6 +18,10 @@ export async function authorizeShareRequest(
   request: Request,
   share: ShareRecord,
 ): Promise<ShareAuthorization> {
+  if (share.revokedAt) {
+    return { authorized: false, sessionId: null };
+  }
+
   if (share.mode === "public") {
     return { authorized: true, sessionId: null };
   }

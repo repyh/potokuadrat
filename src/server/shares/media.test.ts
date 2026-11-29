@@ -9,6 +9,7 @@ const share: ShareRecord = {
   mode: "public",
   passwordHash: null,
   expiresAt: null,
+  revokedAt: null,
   allowDownload: true,
   allowedQualities: ["original", "web"],
   stripMetadata: null,
@@ -83,6 +84,19 @@ describe("resolveShareMedia", () => {
     expect(
       await resolveShareMedia(repo, "public-share", "photo-1", { authorize: async () => true }),
     ).toMatchObject({ ok: false, status: 410 });
+  });
+
+  it("404s a revoked share even when authorized", async () => {
+    const repo = repository({
+      findBySlug: vi.fn(async () => ({
+        ...share,
+        revokedAt: new Date("2026-01-01T00:00:00Z"),
+      })),
+    });
+
+    expect(
+      await resolveShareMedia(repo, "public-share", "photo-1", { authorize: async () => true }),
+    ).toMatchObject({ ok: false, status: 404, error: "Share unavailable." });
   });
 
   it("403s a password share until it is authorized", async () => {

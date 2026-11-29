@@ -183,6 +183,9 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
     if (!owned) {
       throw new ShareNotFoundError();
     }
+    if (owned.revokedAt) {
+      throw new ShareValidationError("Revoked shares cannot be modified.");
+    }
 
     const nextMode = input.mode ?? owned.mode;
     if (nextMode === "password" && !owned.hasPassword && !input.password) {
@@ -311,7 +314,9 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
         return false;
       }
 
-      await deps.repository.deleteShare(shareId);
+      if (!owned.revokedAt) {
+        await deps.repository.revokeShare(shareId, now());
+      }
       return true;
     },
 
@@ -325,6 +330,9 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       const owned = await deps.repository.findOwnedShare(shareId, ownerUserId);
       if (!owned) {
         throw new ShareNotFoundError();
+      }
+      if (owned.revokedAt) {
+        throw new ShareValidationError("Revoked shares cannot be modified.");
       }
       if (owned.mode !== "magic_link") {
         throw new ShareValidationError("Magic links are only available for magic-link shares.");
@@ -347,6 +355,9 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       const owned = await deps.repository.findOwnedShare(shareId, ownerUserId);
       if (!owned) {
         throw new ShareNotFoundError();
+      }
+      if (owned.revokedAt) {
+        throw new ShareValidationError("Revoked shares cannot be modified.");
       }
       if (owned.mode !== "magic_link") {
         throw new ShareValidationError("Magic links are only available for magic-link shares.");

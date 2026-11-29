@@ -12,6 +12,7 @@ const ALBUM_2 = "00000000-0000-4000-8000-000000000002";
 const SHARE_WHOLE = "20000000-0000-4000-8000-000000000001";
 const SHARE_SUBSET = "20000000-0000-4000-8000-000000000002";
 const SHARE_EXPIRED = "20000000-0000-4000-8000-000000000003";
+const SHARE_REVOKED = "20000000-0000-4000-8000-000000000004";
 
 type DbInstance = ReturnType<(typeof import("@/server/db/client"))["getDb"]>;
 type Repository = ReturnType<(typeof import("./repository"))["createDrizzleShareRepository"]>;
@@ -58,9 +59,11 @@ describe.skipIf(!databaseUrl)("share repository", () => {
       VALUES
         (${SHARE_WHOLE}, ${ALBUM_ID}, 'whole', 'public'),
         (${SHARE_SUBSET}, ${ALBUM_ID}, 'subset', 'public'),
-        (${SHARE_EXPIRED}, ${ALBUM_ID}, 'expired', 'public')
+        (${SHARE_EXPIRED}, ${ALBUM_ID}, 'expired', 'public'),
+        (${SHARE_REVOKED}, ${ALBUM_ID}, 'revoked', 'public')
     `);
     await db.execute(sql`UPDATE shares SET expires_at = now() - interval '1 day' WHERE id = ${SHARE_EXPIRED}`);
+    await db.execute(sql`UPDATE shares SET revoked_at = now() - interval '1 hour' WHERE id = ${SHARE_REVOKED}`);
     await db.execute(sql`INSERT INTO share_photos (share_id, photo_id) VALUES (${SHARE_SUBSET}, ${PHOTO_1})`);
     await db.execute(
       sql`INSERT INTO albums (id, slug, title, status, owner_user_id) VALUES (${ALBUM_2}, 'album-2', 'Other', 'ready', 'user-1')`,
@@ -88,7 +91,12 @@ describe.skipIf(!databaseUrl)("share repository", () => {
       photoCount: 2,
       organizationStripMetadata: true,
       allowDownload: true,
+      revokedAt: null,
     });
+
+    const revoked = await repository.findBySlug("revoked");
+    expect(revoked?.id).toBe(SHARE_REVOKED);
+    expect(revoked?.revokedAt).toBeInstanceOf(Date);
   });
 
   it("returns every existing photo for a whole-album share", async () => {

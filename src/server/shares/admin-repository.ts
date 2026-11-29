@@ -103,6 +103,7 @@ export interface OwnedShareRecord {
   slug: string;
   mode: ShareMode;
   hasPassword: boolean;
+  revokedAt?: Date | null;
 }
 
 export interface ShareAdminRepository {
@@ -114,6 +115,7 @@ export interface ShareAdminRepository {
   findDetail(shareId: string, ownerUserId: string): Promise<AdminShareDetailRecord | null>;
   createShare(record: CreateShareRecord): Promise<string>;
   updateShare(shareId: string, patch: UpdateShareRecord): Promise<void>;
+  revokeShare(shareId: string, revokedAt?: Date): Promise<void>;
   deleteShare(shareId: string): Promise<void>;
   /** Returns the subset of ids that really belong to the album. */
   photoIdsInAlbum(albumId: string, photoIds: string[]): Promise<string[]>;
@@ -146,6 +148,7 @@ const shareColumns = {
   allowedQualities: shares.allowedQualities,
   stripMetadata: shares.stripMetadata,
   branding: shares.branding,
+  revokedAt: shares.revokedAt,
   createdAt: shares.createdAt,
   hasPassword: sql<boolean>`${shares.passwordHash} is not null`,
   photoCount:
@@ -199,6 +202,7 @@ export function createDrizzleShareAdminRepository(db: Database): ShareAdminRepos
           slug: shares.slug,
           mode: shares.mode,
           hasPassword: sql<boolean>`${shares.passwordHash} is not null`,
+          revokedAt: shares.revokedAt,
         })
         .from(shares)
         .innerJoin(albums, eq(shares.albumId, albums.id))
@@ -233,7 +237,13 @@ export function createDrizzleShareAdminRepository(db: Database): ShareAdminRepos
       const needle = filter.search?.trim();
       if (needle) {
         const pattern = `%${needle}%`;
-        conditions.push(or(ilike(albums.title, pattern), ilike(albums.slug, pattern))!);
+        conditions.push(
+          or(
+            ilike(albums.title, pattern),
+            ilike(albums.slug, pattern),
+            ilike(shares.slug, pattern),
+          )!,
+        );
       }
 
       const where = and(...conditions);
@@ -345,6 +355,13 @@ export function createDrizzleShareAdminRepository(db: Database): ShareAdminRepos
           }
         }
       });
+    },
+
+    async revokeShare(shareId, revokedAt = new Date()) {
+      await db
+        .update(shares)
+        .set({ revokedAt, updatedAt: revokedAt })
+        .where(and(eq(shares.id, shareId), isNull(shares.revokedAt)));
     },
 
     async deleteShare(shareId) {

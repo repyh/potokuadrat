@@ -8,15 +8,19 @@ export type ShareAccess =
   | "unavailable";
 
 /**
- * Resolves share access. Expiry always wins. A password or magic-link share is only
- * `ok` when the caller presents valid proof (a signed cookie and, for magic links, a
- * live client session).
+ * Resolves share access. Revocation always wins, then expiry. A password or magic-link
+ * share is only `ok` when the caller presents valid proof (a signed cookie and, for magic
+ * links, a live client session).
  */
 export function resolveShareAccess(
-  share: { mode: ShareMode; expiresAt: Date | null },
+  share: { mode: ShareMode; expiresAt: Date | null; revokedAt?: Date | null },
   now: Date = new Date(),
   authorized = false,
 ): ShareAccess {
+  if (share.revokedAt) {
+    return "unavailable";
+  }
+
   if (share.expiresAt && share.expiresAt.getTime() <= now.getTime()) {
     return "expired";
   }

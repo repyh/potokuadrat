@@ -21,6 +21,22 @@ describe("isShareActive", () => {
     expect(isShareActive({ expiresAt: new Date("2026-11-13T10:00:00Z") }, now)).toBe(false);
     expect(isShareActive({ expiresAt: new Date("2026-11-13T09:59:59Z") }, now)).toBe(false);
   });
+
+  it("treats revoked shares as inactive", () => {
+    const now = new Date("2026-11-13T10:00:00Z");
+    expect(
+      isShareActive({ expiresAt: null, revokedAt: new Date("2026-11-13T09:00:00Z") }, now),
+    ).toBe(false);
+    expect(
+      isShareActive(
+        {
+          expiresAt: new Date("2026-11-20T10:00:00Z"),
+          revokedAt: new Date("2026-11-13T09:00:00Z"),
+        },
+        now,
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("canDownload", () => {
