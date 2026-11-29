@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { reseedMagicToken } from "./fixtures";
+import { expectSecurityHeaders, reseedMagicToken } from "./fixtures";
 
 /**
  * A gallery that renders 24 tiles but 0 bitmaps is broken, and every assertion
@@ -333,5 +333,34 @@ test.describe("share access states", () => {
     // a crawler and a monitor see therefore disagrees with the status the API
     // returns for the same condition. Reported rather than fixed here: the fix
     // is in src/app/**, which belongs to the frontend owner.
+  });
+});
+
+test.describe("security headers", () => {
+  test("sends security headers on /, /s/:slug, and /api/health", async ({ request }) => {
+    for (const path of ["/", "/s/seed-public", "/api/health"]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expectSecurityHeaders(response.headers());
+    }
+  });
+
+  test("renders the public gallery without CSP violations", async ({ page }) => {
+    const violations: string[] = [];
+    await page.addInitScript(() => {
+      window.addEventListener("securitypolicyviolation", (event) => {
+        const list = (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [];
+        list.push(`${event.effectiveDirective}: ${event.blockedURI}`);
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations = list;
+      });
+    });
+
+    await page.goto("/s/seed-public");
+    await expect(page.getByRole("heading", { name: "Seed Gallery" })).toBeVisible();
+
+    const recorded = await page.evaluate(
+      () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [],
+    );
+    violations.push(...recorded);
+    expect(violations).toEqual([]);
   });
 });

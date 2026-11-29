@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 
+import { expect } from "@playwright/test";
 import { Client } from "pg";
+
+import { PERMISSIONS_POLICY } from "../src/server/security/headers";
 
 /**
  * Test-side fixtures that the seed cannot provide because they are one-shot by
@@ -46,4 +49,25 @@ export async function reseedMagicToken(token: string): Promise<void> {
   } finally {
     await client.end();
   }
+}
+
+/**
+ * Asserts that a response carries the standard Potokuadrat security headers
+ * and a strict CSP without external image origins.
+ */
+export function expectSecurityHeaders(headers: Record<string, string>): void {
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["permissions-policy"]).toBe(PERMISSIONS_POLICY);
+
+  const csp = headers["content-security-policy"] ?? "";
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toContain("object-src 'none'");
+  expect(csp).toContain("base-uri 'self'");
+  expect(csp).toContain("form-action 'self'");
+  expect(csp).toMatch(/img-src 'self' data:(?:;|$)/);
+  expect(csp).toContain("font-src 'self'");
+  expect(csp).not.toMatch(/img-src[^;]*https?:/i);
 }

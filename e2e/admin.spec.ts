@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { expectSecurityHeaders } from "./fixtures";
+
 /**
  * The organizer side: an admin signs in and walks the dashboard.
  *
@@ -188,5 +190,27 @@ test.describe("sign out", () => {
     await expect(page.getByRole("navigation", { name: "Admin sections" })).toHaveCount(0);
 
     await context.close();
+  });
+});
+
+test.describe("security headers", () => {
+  test("sends security headers on /admin without CSP violations", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.addEventListener("securitypolicyviolation", (event) => {
+        const list = (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [];
+        list.push(`${event.effectiveDirective}: ${event.blockedURI}`);
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations = list;
+      });
+    });
+
+    const response = await page.goto("/admin");
+    expect(response).not.toBeNull();
+    expectSecurityHeaders(response!.headers());
+    await expect(page.getByRole("navigation", { name: "Admin sections" })).toBeVisible();
+
+    const violations = await page.evaluate(
+      () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [],
+    );
+    expect(violations).toEqual([]);
   });
 });
