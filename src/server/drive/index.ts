@@ -1,8 +1,17 @@
 import "server-only";
 
 import { createDriveClient, type DriveClient } from "./client";
-import { loadServiceAccount, readDriveConfig, type DriveConfig } from "./config";
-import { createThumbnailCache, type ThumbnailCache } from "./thumb-cache";
+import {
+  loadServiceAccount,
+  readDriveConfig,
+  readThumbCacheConfig,
+  type DriveConfig,
+} from "./config";
+import {
+  createThumbnailCache,
+  enforceThumbnailCacheLimits,
+  type ThumbnailCache,
+} from "./thumb-cache";
 
 interface DriveRuntime {
   config: DriveConfig;
@@ -35,4 +44,15 @@ export function getDriveRuntime(): DriveRuntime {
   }
 
   return runtime;
+}
+
+/**
+ * Enforces thumbnail cache limits even when Drive credentials are not configured
+ * (e.g. local dev with seed media).
+ */
+export function enforceThumbCacheLimits(): Promise<number> {
+  if (runtime || process.env.GOOGLE_DRIVE_KEY_FILE?.trim()) {
+    return getDriveRuntime().cache.enforceLimits();
+  }
+  return enforceThumbnailCacheLimits(readThumbCacheConfig());
 }

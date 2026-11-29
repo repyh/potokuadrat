@@ -16,7 +16,13 @@ export function getBoss(): Promise<PgBoss> {
     }
 
     const boss = new PgBoss({ connectionString, schema: "pgboss" });
-    const started = boss.start();
+    boss.on("error", (error) => {
+      console.error("[jobs] pg-boss error:", error);
+    });
+    const started = boss.start().catch((error) => {
+      bossPromise = null;
+      throw error;
+    });
     bossPromise = started;
     return started;
   }

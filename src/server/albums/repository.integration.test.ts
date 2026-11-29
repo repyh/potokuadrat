@@ -435,6 +435,97 @@ describe.skipIf(!databaseUrl)("album repository", () => {
     });
   });
 
+  it("paginates pending and ready non-missing photos for warming via keyset cursor", async () => {
+    const folders = await repository.ensureDriveFolders("user-1", [
+      { driveFolderId: "warm-folder-1", name: "Warm", recursive: false },
+    ]);
+    const album = await repository.createAlbum({
+      ownerUserId: "user-1",
+      title: "Warm Album",
+      slug: "warm-album",
+      folderIds: [folders[0].id],
+    });
+
+    await repository.upsertPhotos(album.id, [
+      {
+        driveFileId: "warm-file-01",
+        name: "01.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 0,
+      },
+      {
+        driveFileId: "warm-file-02",
+        name: "02.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 1,
+      },
+      {
+        driveFileId: "warm-file-03",
+        name: "03.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 2,
+      },
+      {
+        driveFileId: "warm-file-04",
+        name: "04.jpg",
+        mimeType: "image/jpeg",
+        width: 1000,
+        height: 800,
+        bytes: 100,
+        takenAt: null,
+        driveModifiedAt: null,
+        sortIndex: 3,
+      },
+    ]);
+
+    const allRows = await db
+      .select({ id: photos.id, driveFileId: photos.driveFileId })
+      .from(photos)
+      .where(eq(photos.albumId, album.id));
+    const byDriveId = new Map(allRows.map((row) => [row.driveFileId, row.id]));
+
+    // Ready and pending are included; failed and missing are excluded.
+    await repository.setPhotoThumbStatuses([
+      { photoId: byDriveId.get("warm-file-02")!, status: "ready", error: null },
+      { photoId: byDriveId.get("warm-file-03")!, status: "failed", error: "Upstream 404" },
+    ]);
+    await repository.markMissingPhotos(album.id, ["warm-file-01", "warm-file-02", "warm-file-03"]);
+
+    const page1 = await repository.listPhotosForWarm(album.id, { limit: 1 });
+    expect(page1).toHaveLength(1);
+    expect(page1[0]).toMatchObject({ driveFileId: "warm-file-01", thumbStatus: "pending" });
+
+    const page2 = await repository.listPhotosForWarm(album.id, {
+      after: { sortIndex: page1[0].sortIndex, id: page1[0].id },
+      limit: 1,
+    });
+    expect(page2).toHaveLength(1);
+    expect(page2[0]).toMatchObject({ driveFileId: "warm-file-02", thumbStatus: "ready" });
+
+    const page3 = await repository.listPhotosForWarm(album.id, {
+      after: { sortIndex: page2[0].sortIndex, id: page2[0].id },
+      limit: 1,
+    });
+    expect(page3).toEqual([]);
+
+    await repository.deleteAlbum(album.id);
+  });
+
   it("cascades photos, shares, sessions, and favorites on delete", async () => {
     const [album] = await repository.listAlbums("user-1");
     const [photo] = await db

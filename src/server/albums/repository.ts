@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import type {
@@ -63,6 +63,18 @@ export interface CreateAlbumRecordInput {
   folderIds: string[];
 }
 
+export interface WarmPhotoCandidate {
+  id: string;
+  driveFileId: string;
+  thumbStatus: ThumbStatus;
+  sortIndex: number;
+}
+
+export interface WarmPhotoCursor {
+  sortIndex: number;
+  id: string;
+}
+
 export interface AlbumRepository {
   ensureDriveFolders(ownerUserId: string, folders: FolderInput[]): Promise<AlbumFolderRecord[]>;
   createAlbum(input: CreateAlbumRecordInput): Promise<AlbumSummary>;
@@ -93,6 +105,14 @@ export interface AlbumRepository {
   ): Promise<{ id: string; driveFileId: string; name: string; thumbStatus: ThumbStatus } | null>;
   setPhotoThumbStatus(photoId: string, status: ThumbStatus, error?: string | null): Promise<void>;
   setPhotoThumbStatuses(updates: readonly PhotoThumbStatusUpdate[]): Promise<void>;
+  /**
+   * Keyset-paginated candidates for background thumbnail warming: non-missing photos
+   * with `pending` or `ready` status, ordered deterministically by `(sortIndex, id)`.
+   */
+  listPhotosForWarm(
+    albumId: string,
+    options?: { after?: WarmPhotoCursor | null; limit?: number },
+  ): Promise<WarmPhotoCandidate[]>;
   markFoldersIndexed(folderIds: string[], at: Date): Promise<void>;
   upsertPhotos(albumId: string, rows: IndexedPhoto[]): Promise<void>;
   markMissingPhotos(albumId: string, seenDriveFileIds: string[]): Promise<number>;
@@ -552,6 +572,42 @@ export function createDrizzleAlbumRepository(db: Database): AlbumRepository {
 
     async setPhotoThumbStatuses(updates) {
       await updatePhotoThumbStatuses(db, updates);
+    },
+
+    async listPhotosForWarm(albumId, options = {}) {
+      const limit = options.limit ?? 100;
+      if (limit <= 0) {
+        return [];
+      }
+
+      const conditions = [
+        eq(photos.albumId, albumId),
+        isNull(photos.missingAt),
+        inArray(photos.thumbStatus, ["pending", "ready"]),
+      ];
+
+      if (options.after) {
+        const { sortIndex, id } = options.after;
+        const cursorFilter = or(
+          gt(photos.sortIndex, sortIndex),
+          and(eq(photos.sortIndex, sortIndex), gt(photos.id, id)),
+        );
+        if (cursorFilter) {
+          conditions.push(cursorFilter);
+        }
+      }
+
+      return db
+        .select({
+          id: photos.id,
+          driveFileId: photos.driveFileId,
+          thumbStatus: photos.thumbStatus,
+          sortIndex: photos.sortIndex,
+        })
+        .from(photos)
+        .where(and(...conditions))
+        .orderBy(asc(photos.sortIndex), asc(photos.id))
+        .limit(limit);
     },
 
     async upsertPhotos(albumId, rows) {
