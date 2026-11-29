@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getAuditRepository } from "@/server/audit/runtime";
 import { getDb } from "@/server/db/client";
 
 import type { OrganizationRepository } from "./repository";
@@ -16,6 +17,9 @@ export function getOrganizationRepository(): OrganizationRepository {
 }
 
 export function getOrganizationService(): OrganizationService {
-  service ??= createOrganizationService({ repository: getOrganizationRepository() });
+  service ??= createOrganizationService({
+    repository: getOrganizationRepository(),
+    audit: getAuditRepository(),
+  });
   return service;
 }

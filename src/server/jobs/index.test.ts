@@ -70,8 +70,11 @@ function makeDeps(overrides: Partial<WorkerDeps> = {}): WorkerDeps {
     runCleanup: vi.fn(async () => ({
       cutoff: new Date("2025-11-29T00:00:00.000Z"),
       retentionMonths: 12,
+      auditCutoff: new Date("2025-11-29T00:00:00.000Z"),
+      auditRetentionMonths: 12,
       viewEventsDeleted: 0,
       downloadEventsDeleted: 0,
+      auditEventsDeleted: 0,
       cacheFilesRemoved: 0,
     })),
     sendMagicLink: vi.fn(async () => ({ sent: true as const, messageId: "<ml-1>" })),

@@ -3,6 +3,7 @@
 
 export * from "./albums";
 export * from "./analytics";
+export * from "./audit";
 export * from "./auth";
 export * from "./drive";
 export * from "./enums";

@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import { ALBUM_STATUSES, THUMB_STATUSES } from "@/contracts/album";
+import { AUDIT_CATEGORIES } from "@/contracts/audit";
 import { DOWNLOAD_QUALITIES, SHARE_MODES } from "@/contracts/share";
 import { USER_ROLES } from "@/contracts/team";
 
-import { albumStatus, downloadQuality, shareMode, thumbStatus, userRole } from "./enums";
+import {
+  albumStatus,
+  auditCategory,
+  downloadQuality,
+  shareMode,
+  thumbStatus,
+  userRole,
+} from "./enums";
 
 /**
  * The contracts intentionally do not import server code, so the enum values are
@@ -29,5 +37,9 @@ describe("schema enums match the shared contracts", () => {
 
   it("download quality", () => {
     expect(downloadQuality.enumValues).toEqual([...DOWNLOAD_QUALITIES]);
+  });
+
+  it("audit category", () => {
+    expect(auditCategory.enumValues).toEqual([...AUDIT_CATEGORIES]);
   });
 });

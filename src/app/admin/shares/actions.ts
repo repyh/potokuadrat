@@ -64,7 +64,9 @@ function refreshAlbumPages(shareId?: string): void {
 
 async function currentActor(): Promise<ShareActor | null> {
   const session = await getAuthenticatedSession();
-  return session ? { userId: session.user.id, role: session.user.role } : null;
+  return session
+    ? { userId: session.user.id, role: session.user.role, email: session.user.email }
+    : null;
 }
 
 export async function listAlbumSharesAction(

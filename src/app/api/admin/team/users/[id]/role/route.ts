@@ -31,10 +31,16 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
   }
 
   try {
-    const member: TeamMember = await getTeamService().updateRole({
-      userId: parsedId.data,
-      role: parsed.data.role,
-    });
+    const member: TeamMember = await getTeamService().updateRole(
+      {
+        userId: parsedId.data,
+        role: parsed.data.role,
+      },
+      {
+        userId: auth.session.user.id,
+        email: auth.session.user.email,
+      },
+    );
     return Response.json({ member });
   } catch (error) {
     return teamErrorResponse(error, "Could not update the user role.");

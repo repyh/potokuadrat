@@ -265,7 +265,7 @@ export async function registerWorkers(boss: JobsBoss, deps: WorkerDeps): Promise
         try {
           const result = await deps.runCleanup();
           console.info(
-            `[jobs] ${CLEANUP_JOB} (${job.id}) complete: pruned ${result.viewEventsDeleted} view_events, ${result.downloadEventsDeleted} download_events (cutoff=${result.cutoff.toISOString()}), removed ${result.cacheFilesRemoved} cached thumbnails`,
+            `[jobs] ${CLEANUP_JOB} (${job.id}) complete: pruned ${result.viewEventsDeleted} view_events, ${result.downloadEventsDeleted} download_events (cutoff=${result.cutoff.toISOString()}), ${result.auditEventsDeleted} audit_events (auditCutoff=${result.auditCutoff.toISOString()}), removed ${result.cacheFilesRemoved} cached thumbnails`,
           );
         } catch (error) {
           console.error(`[jobs] ${CLEANUP_JOB} (${job.id}) failed:`, error);
@@ -293,6 +293,7 @@ export async function startWorkers(): Promise<void> {
     { indexAlbum },
     { warmAlbumThumbnails },
     { getAnalyticsCleanupRepository },
+    { getAuditRepository },
     { getOrganizationRepository },
     { enforceThumbCacheLimits, getDriveRuntime },
     { readStripMetadataFallback },
@@ -303,6 +304,7 @@ export async function startWorkers(): Promise<void> {
     import("@/server/albums/indexing"),
     import("@/server/albums/warm"),
     import("@/server/analytics/runtime"),
+    import("@/server/audit/runtime"),
     import("@/server/organizations/runtime"),
     import("@/server/drive"),
     import("@/server/drive/config"),
@@ -313,6 +315,7 @@ export async function startWorkers(): Promise<void> {
   const albumRepository = getAlbumRepository();
   const organizationRepository = getOrganizationRepository();
   const analyticsCleanup = getAnalyticsCleanupRepository();
+  const auditRepository = getAuditRepository();
 
   await registerWorkers(boss, {
     indexAlbum: (albumId, options) =>
@@ -340,6 +343,7 @@ export async function startWorkers(): Promise<void> {
     runCleanup: () =>
       runCleanup({
         analytics: analyticsCleanup,
+        audit: auditRepository,
         enforceCacheLimits: enforceThumbCacheLimits,
       }),
     sendMagicLink: (data) => sendMagicLinkEmail(data),

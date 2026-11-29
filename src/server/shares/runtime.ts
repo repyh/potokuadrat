@@ -2,6 +2,7 @@ import "server-only";
 
 import { hashPassword } from "better-auth/crypto";
 
+import { getAuditRepository } from "@/server/audit/runtime";
 import { getDb } from "@/server/db/client";
 import { enqueueSendMagicLink } from "@/server/jobs";
 import { getAppBaseUrl, isSmtpConfigured } from "@/server/mail/config";
@@ -28,6 +29,7 @@ export function getShareAdminService(): ShareAdminService {
     repository: adminRepository,
     hashPassword: (password) => hashPassword(password),
     baseUrl: () => getAppBaseUrl(),
+    audit: getAuditRepository(),
     onMagicLinkIssued: async ({ shareId, slug, link }) => {
       if (!isSmtpConfigured()) {
         return;

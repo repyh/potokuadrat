@@ -7,6 +7,7 @@ import type {
 } from "@/contracts/admin";
 import type { ActionResult } from "@/contracts/actions";
 import { getAuthenticatedSession } from "@/server/auth/api";
+import type { AppSession } from "@/server/auth/session";
 import { checkDriveStatus } from "@/server/drive/status";
 import { getOrganizationService } from "@/server/organizations/runtime";
 import { organizationSettingsSchema } from "@/server/organizations/validation";
@@ -23,23 +24,27 @@ const FORBIDDEN: ActionResult<never> = {
   code: "forbidden",
 };
 
-async function requireAdminAction(): Promise<ActionResult<never> | null> {
+type AdminActionAuth =
+  | { ok: true; session: AppSession }
+  | { ok: false; denied: ActionResult<never> };
+
+async function requireAdminAction(): Promise<AdminActionAuth> {
   const session = await getAuthenticatedSession();
   if (!session) {
-    return UNAUTHORIZED;
+    return { ok: false, denied: UNAUTHORIZED };
   }
   if (session.user.role !== "admin") {
-    return FORBIDDEN;
+    return { ok: false, denied: FORBIDDEN };
   }
-  return null;
+  return { ok: true, session };
 }
 
 export async function getOrganizationSettingsAction(): Promise<
   ActionResult<OrganizationSettingsResponse>
 > {
-  const denied = await requireAdminAction();
-  if (denied) {
-    return denied;
+  const auth = await requireAdminAction();
+  if (!auth.ok) {
+    return auth.denied;
   }
 
   try {
@@ -54,9 +59,9 @@ export async function getOrganizationSettingsAction(): Promise<
 export async function updateOrganizationSettingsAction(
   input: OrganizationSettingsInput,
 ): Promise<ActionResult<OrganizationSettingsResponse>> {
-  const denied = await requireAdminAction();
-  if (denied) {
-    return denied;
+  const auth = await requireAdminAction();
+  if (!auth.ok) {
+    return auth.denied;
   }
 
   const parsed = organizationSettingsSchema.safeParse(input);
@@ -69,7 +74,10 @@ export async function updateOrganizationSettingsAction(
   }
 
   try {
-    const settings = await getOrganizationService().update(parsed.data);
+    const settings = await getOrganizationService().update(parsed.data, {
+      userId: auth.session.user.id,
+      email: auth.session.user.email,
+    });
     return { ok: true, data: { settings } };
   } catch (error) {
     console.error("[admin] updating organization settings failed:", error);
@@ -78,9 +86,9 @@ export async function updateOrganizationSettingsAction(
 }
 
 export async function getDriveStatusAction(): Promise<ActionResult<DriveStatus>> {
-  const denied = await requireAdminAction();
-  if (denied) {
-    return denied;
+  const auth = await requireAdminAction();
+  if (!auth.ok) {
+    return auth.denied;
   }
 
   return { ok: true, data: await checkDriveStatus() };

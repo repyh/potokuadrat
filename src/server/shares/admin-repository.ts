@@ -103,6 +103,10 @@ export interface OwnedShareRecord {
   slug: string;
   mode: ShareMode;
   hasPassword: boolean;
+  expiresAt?: Date | null;
+  allowDownload?: boolean;
+  allowedQualities?: DownloadQuality[];
+  stripMetadata?: boolean | null;
   revokedAt?: Date | null;
 }
 
@@ -231,6 +235,10 @@ export function createDrizzleShareAdminRepository(db: Database): ShareAdminRepos
           slug: shares.slug,
           mode: shares.mode,
           hasPassword: sql<boolean>`${shares.passwordHash} is not null`,
+          expiresAt: shares.expiresAt,
+          allowDownload: shares.allowDownload,
+          allowedQualities: shares.allowedQualities,
+          stripMetadata: shares.stripMetadata,
           revokedAt: shares.revokedAt,
         })
         .from(shares)

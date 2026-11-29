@@ -2,6 +2,7 @@ import "server-only";
 
 import { hashPassword } from "better-auth/crypto";
 
+import { getAuditRepository } from "@/server/audit/runtime";
 import { getDb } from "@/server/db/client";
 import { enqueueSendInvite } from "@/server/jobs";
 import { getAppBaseUrl, isSmtpConfigured } from "@/server/mail/config";
@@ -31,6 +32,7 @@ export function getTeamService(): TeamService {
     hashPassword: (password) => hashPassword(password),
     baseUrl: () => getAppBaseUrl(),
     rateLimiter: inviteEmailLimiter,
+    audit: getAuditRepository(),
     deliverInvite: async (event) => {
       if (!isSmtpConfigured()) {
         return false;
