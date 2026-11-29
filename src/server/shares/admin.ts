@@ -11,6 +11,8 @@ import type {
   UpdateShareInput,
 } from "@/contracts/share";
 
+import { redactMailError } from "@/server/mail/redact";
+
 import type {
   AdminRecipientRecord,
   AdminShareDetailRecord,
@@ -34,12 +36,20 @@ export class ShareNotFoundError extends Error {
   }
 }
 
+export interface MagicLinkIssuedEvent {
+  shareId: string;
+  slug: string;
+  link: IssuedMagicLink;
+}
+
 export interface ShareAdminDeps {
   repository: ShareAdminRepository;
   hashPassword: (password: string) => Promise<string>;
   /** Absolute app URL used to build copyable magic links. */
   baseUrl: () => string;
   now?: () => Date;
+  /** Best-effort hook fired after issuing or reissuing a magic link (e.g. SMTP queue). */
+  onMagicLinkIssued?: (event: MagicLinkIssuedEvent) => Promise<void>;
 }
 
 export interface CreateShareResult {
@@ -152,6 +162,24 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
     return unique;
   }
 
+  async function notifyMagicLinkIssued(
+    shareId: string,
+    slug: string,
+    link: IssuedMagicLink,
+  ): Promise<void> {
+    if (!deps.onMagicLinkIssued) {
+      return;
+    }
+
+    try {
+      await deps.onMagicLinkIssued({ shareId, slug, link });
+    } catch (error) {
+      console.error(
+        `[shares] failed to deliver magic-link notification for share ${shareId}: ${redactMailError(error)}`,
+      );
+    }
+  }
+
   async function issueLink(
     shareId: string,
     slug: string,
@@ -166,12 +194,14 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       expiresAt,
     );
 
-    return {
+    const link: IssuedMagicLink = {
       recipientId: recipient.id,
       email: recipient.email,
       url: magicLinkUrl(deps.baseUrl(), slug, token),
       expiresAt: expiresAt.toISOString(),
     };
+    await notifyMagicLinkIssued(shareId, slug, link);
+    return link;
   }
 
   async function updateShare(
@@ -375,12 +405,14 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
         throw new ShareNotFoundError("Recipient not found.");
       }
 
-      return {
+      const link: IssuedMagicLink = {
         recipientId: recipient.id,
         email: recipient.email,
         url: magicLinkUrl(deps.baseUrl(), owned.slug, token),
         expiresAt: expiresAt.toISOString(),
       };
+      await notifyMagicLinkIssued(shareId, owned.slug, link);
+      return link;
     },
   };
 }

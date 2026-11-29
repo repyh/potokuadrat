@@ -6,10 +6,16 @@ import {
   CLEANUP_JOB,
   enqueueCleanup,
   enqueueIndexAlbum,
+  enqueueSendInvite,
+  enqueueSendMagicLink,
+  enqueueSendShareEmail,
   enqueueWarmThumbnails,
   ensureQueues,
   INDEX_ALBUM_JOB,
   registerWorkers,
+  SEND_INVITE_JOB,
+  SEND_MAGIC_LINK_JOB,
+  SEND_SHARE_EMAIL_JOB,
   WARM_THUMBNAILS_JOB,
   type JobsBoss,
   type WorkerDeps,
@@ -68,18 +74,21 @@ function makeDeps(overrides: Partial<WorkerDeps> = {}): WorkerDeps {
       downloadEventsDeleted: 0,
       cacheFilesRemoved: 0,
     })),
+    sendMagicLink: vi.fn(async () => ({ sent: true as const, messageId: "<ml-1>" })),
+    sendShareEmail: vi.fn(async () => ({ sent: true as const, messageId: "<sh-1>" })),
+    sendInvite: vi.fn(async () => ({ sent: true as const, messageId: "<inv-1>" })),
     ...overrides,
   };
 }
 
 describe("jobs", () => {
-  it("creates all three queues with retry options once per boss instance", async () => {
+  it("creates all six queues with retry options once per boss instance", async () => {
     const { boss, createQueue } = makeBoss();
 
     await ensureQueues(boss);
     await ensureQueues(boss);
 
-    expect(createQueue).toHaveBeenCalledTimes(3);
+    expect(createQueue).toHaveBeenCalledTimes(6);
     expect(createQueue).toHaveBeenCalledWith(INDEX_ALBUM_JOB, {
       policy: "short",
       retryLimit: 2,
@@ -98,6 +107,14 @@ describe("jobs", () => {
       retryDelay: 30,
       retryBackoff: true,
     });
+    for (const mailQueue of [SEND_MAGIC_LINK_JOB, SEND_SHARE_EMAIL_JOB, SEND_INVITE_JOB]) {
+      expect(createQueue).toHaveBeenCalledWith(mailQueue, {
+        policy: "standard",
+        retryLimit: 3,
+        retryDelay: 30,
+        retryBackoff: true,
+      });
+    }
   });
 
   it("enqueues index, warm, and cleanup jobs with singleton keys", async () => {
@@ -128,7 +145,14 @@ describe("jobs", () => {
 
     await registerWorkers(boss, deps);
 
-    expect([...handlers.keys()]).toEqual([INDEX_ALBUM_JOB, WARM_THUMBNAILS_JOB, CLEANUP_JOB]);
+    expect([...handlers.keys()]).toEqual([
+      INDEX_ALBUM_JOB,
+      WARM_THUMBNAILS_JOB,
+      CLEANUP_JOB,
+      SEND_MAGIC_LINK_JOB,
+      SEND_SHARE_EMAIL_JOB,
+      SEND_INVITE_JOB,
+    ]);
     expect(schedule).toHaveBeenCalledWith(CLEANUP_JOB, CLEANUP_CRON, {}, { tz: "UTC" });
   });
 
@@ -237,6 +261,106 @@ describe("jobs", () => {
       expect(infoSpy).toHaveBeenCalled();
     } finally {
       infoSpy.mockRestore();
+    }
+  });
+
+  it("enqueues magic-link, share-email, and invite jobs without singleton coalescing", async () => {
+    const { boss, send } = makeBoss();
+
+    await enqueueSendMagicLink(
+      { to: "guest@example.com", url: "https://gallery.test/s/a?token=tok1", albumTitle: "A" },
+      boss,
+    );
+    await enqueueSendShareEmail(
+      { to: "client@example.com", url: "https://gallery.test/s/a", albumTitle: "A" },
+      boss,
+    );
+    await enqueueSendInvite(
+      { to: "team@example.com", inviteUrl: "https://gallery.test/invite?token=inv1", role: "member" },
+      boss,
+    );
+
+    expect(send).toHaveBeenNthCalledWith(1, SEND_MAGIC_LINK_JOB, {
+      to: "guest@example.com",
+      url: "https://gallery.test/s/a?token=tok1",
+      albumTitle: "A",
+    });
+    expect(send).toHaveBeenNthCalledWith(2, SEND_SHARE_EMAIL_JOB, {
+      to: "client@example.com",
+      url: "https://gallery.test/s/a",
+      albumTitle: "A",
+    });
+    expect(send).toHaveBeenNthCalledWith(3, SEND_INVITE_JOB, {
+      to: "team@example.com",
+      inviteUrl: "https://gallery.test/invite?token=inv1",
+      role: "member",
+    });
+  });
+
+  it("delivers mail jobs, warns when SMTP is unconfigured, and redacts credentials/tokens on retry errors", async () => {
+    const { boss, handlers } = makeBoss();
+    const deps = makeDeps({
+      sendMagicLink: vi.fn(async () => ({ sent: true as const, messageId: "<m1>" })),
+      sendShareEmail: vi.fn(async () => ({ sent: false as const, reason: "not_configured" as const })),
+      sendInvite: vi.fn(async () => {
+        throw Object.assign(
+          new Error(
+            "AUTH failed password=topsecret for https://gallery.test/invite?token=raw-invite-secret",
+          ),
+          { code: "EAUTH", responseCode: 535 },
+        );
+      }),
+    });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      await registerWorkers(boss, deps);
+
+      await handlers.get(SEND_MAGIC_LINK_JOB)!([
+        makeJob(
+          SEND_MAGIC_LINK_JOB,
+          { to: "guest@example.com", url: "https://gallery.test/s/a?token=tok1" },
+          "m1",
+        ),
+      ]);
+      expect(deps.sendMagicLink).toHaveBeenCalledTimes(1);
+
+      await expect(
+        handlers.get(SEND_SHARE_EMAIL_JOB)!([
+          makeJob(
+            SEND_SHARE_EMAIL_JOB,
+            { to: "client@example.com", url: "https://gallery.test/s/a", albumTitle: "A" },
+            "s1",
+          ),
+        ]),
+      ).resolves.toBeUndefined();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`${SEND_SHARE_EMAIL_JOB} (s1) skipped: SMTP is not configured`),
+      );
+
+      await expect(
+        handlers.get(SEND_INVITE_JOB)!([
+          makeJob(
+            SEND_INVITE_JOB,
+            {
+              to: "team@example.com",
+              inviteUrl: "https://gallery.test/invite?token=raw-invite-secret",
+              role: "admin",
+            },
+            "i1",
+          ),
+        ]),
+      ).rejects.toThrow("AUTH failed");
+
+      const logged = errorSpy.mock.calls.map((args) => args.join(" ")).join("\n");
+      expect(logged).toContain(`${SEND_INVITE_JOB} (i1) failed:`);
+      expect(logged).not.toContain("topsecret");
+      expect(logged).not.toContain("raw-invite-secret");
+    } finally {
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
     }
   });
 });

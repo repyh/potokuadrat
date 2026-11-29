@@ -2,6 +2,14 @@ import "server-only";
 
 import type { Job, PgBoss } from "pg-boss";
 
+import { redactMailError } from "@/server/mail/redact";
+import type {
+  InviteEmailInput,
+  MagicLinkEmailInput,
+  SendMailResult,
+  ShareEmailInput,
+} from "@/server/mail";
+
 import { getBoss } from "./boss";
 import type { CleanupResult } from "./cleanup";
 
@@ -9,6 +17,10 @@ export const INDEX_ALBUM_JOB = "index-album";
 export const WARM_THUMBNAILS_JOB = "warm-thumbnails";
 export const CLEANUP_JOB = "cleanup";
 export const CLEANUP_CRON = "0 3 * * *";
+
+export const SEND_MAGIC_LINK_JOB = "send-magic-link";
+export const SEND_SHARE_EMAIL_JOB = "send-share-email";
+export const SEND_INVITE_JOB = "send-invite";
 
 export interface IndexAlbumJobData {
   albumId: string;
@@ -19,11 +31,32 @@ export interface WarmThumbnailsJobData {
   albumId: string;
 }
 
-const QUEUE_NAMES = [INDEX_ALBUM_JOB, WARM_THUMBNAILS_JOB, CLEANUP_JOB] as const;
+export interface SendMagicLinkJobData extends MagicLinkEmailInput {
+  shareId?: string;
+  recipientId?: string;
+}
+
+export interface SendShareEmailJobData extends ShareEmailInput {
+  shareId?: string;
+}
+
+export interface SendInviteJobData extends InviteEmailInput {
+  invitationId?: string;
+}
+
+const SINGLETON_QUEUE_NAMES = [INDEX_ALBUM_JOB, WARM_THUMBNAILS_JOB, CLEANUP_JOB] as const;
+const MAIL_QUEUE_NAMES = [SEND_MAGIC_LINK_JOB, SEND_SHARE_EMAIL_JOB, SEND_INVITE_JOB] as const;
 
 const queueOptions = {
   policy: "short",
   retryLimit: 2,
+  retryDelay: 30,
+  retryBackoff: true,
+} as const;
+
+const mailQueueOptions = {
+  policy: "standard",
+  retryLimit: 3,
   retryDelay: 30,
   retryBackoff: true,
 } as const;
@@ -38,12 +71,18 @@ export interface WorkerDeps {
   warmAlbum: (albumId: string) => Promise<{ warmed: number; failed: number; skipped: number }>;
   runCleanup: () => Promise<CleanupResult>;
   enqueueWarm?: (albumId: string) => Promise<void>;
+  sendMagicLink?: (data: SendMagicLinkJobData) => Promise<SendMailResult>;
+  sendShareEmail?: (data: SendShareEmailJobData) => Promise<SendMailResult>;
+  sendInvite?: (data: SendInviteJobData) => Promise<SendMailResult>;
 }
 
 export async function ensureQueues(boss: Pick<PgBoss, "createQueue">): Promise<void> {
   let pending = ensuredBosses.get(boss);
   if (!pending) {
-    pending = Promise.all(QUEUE_NAMES.map((name) => boss.createQueue(name, queueOptions)))
+    pending = Promise.all([
+      ...SINGLETON_QUEUE_NAMES.map((name) => boss.createQueue(name, queueOptions)),
+      ...MAIL_QUEUE_NAMES.map((name) => boss.createQueue(name, mailQueueOptions)),
+    ])
       .then(() => undefined)
       .catch((error) => {
         ensuredBosses.delete(boss);
@@ -98,10 +137,79 @@ export async function enqueueCleanup(
   await instance.send(CLEANUP_JOB, {}, { singletonKey: CLEANUP_JOB });
 }
 
+export async function enqueueSendMagicLink(
+  data: SendMagicLinkJobData,
+  boss?: Pick<PgBoss, "createQueue" | "send">,
+): Promise<void> {
+  const instance = boss ?? (await getBoss());
+  await ensureQueues(instance);
+
+  await instance.send(SEND_MAGIC_LINK_JOB, data);
+}
+
+export async function enqueueSendShareEmail(
+  data: SendShareEmailJobData,
+  boss?: Pick<PgBoss, "createQueue" | "send">,
+): Promise<void> {
+  const instance = boss ?? (await getBoss());
+  await ensureQueues(instance);
+
+  await instance.send(SEND_SHARE_EMAIL_JOB, data);
+}
+
+export async function enqueueSendInvite(
+  data: SendInviteJobData,
+  boss?: Pick<PgBoss, "createQueue" | "send">,
+): Promise<void> {
+  const instance = boss ?? (await getBoss());
+  await ensureQueues(instance);
+
+  await instance.send(SEND_INVITE_JOB, data);
+}
+
+async function registerMailWorker<T extends object>(
+  boss: JobsBoss,
+  jobName: string,
+  deliver: (data: T) => Promise<SendMailResult>,
+): Promise<void> {
+  await boss.work<T>(jobName, async (jobs: Job<T>[]) => {
+    for (const job of jobs) {
+      try {
+        const result = await deliver(job.data);
+        if (!result.sent) {
+          console.warn(`[jobs] ${jobName} (${job.id}) skipped: SMTP is not configured`);
+        }
+      } catch (error) {
+        console.error(`[jobs] ${jobName} (${job.id}) failed: ${redactMailError(error)}`);
+        throw error;
+      }
+    }
+  });
+}
+
 export async function registerWorkers(boss: JobsBoss, deps: WorkerDeps): Promise<void> {
   await ensureQueues(boss);
   const enqueueWarm =
     deps.enqueueWarm ?? ((albumId: string) => enqueueWarmThumbnails(albumId, boss));
+
+  const sendMagicLink =
+    deps.sendMagicLink ??
+    (async (data: SendMagicLinkJobData) => {
+      const { sendMagicLinkEmail } = await import("@/server/mail");
+      return sendMagicLinkEmail(data);
+    });
+  const sendShareEmail =
+    deps.sendShareEmail ??
+    (async (data: SendShareEmailJobData) => {
+      const { sendShareEmail: deliver } = await import("@/server/mail");
+      return deliver(data);
+    });
+  const sendInvite =
+    deps.sendInvite ??
+    (async (data: SendInviteJobData) => {
+      const { sendInviteEmail } = await import("@/server/mail");
+      return sendInviteEmail(data);
+    });
 
   await boss.work<IndexAlbumJobData>(INDEX_ALBUM_JOB, async (jobs: Job<IndexAlbumJobData>[]) => {
     for (const job of jobs) {
@@ -167,6 +275,10 @@ export async function registerWorkers(boss: JobsBoss, deps: WorkerDeps): Promise
     },
   );
 
+  await registerMailWorker(boss, SEND_MAGIC_LINK_JOB, sendMagicLink);
+  await registerMailWorker(boss, SEND_SHARE_EMAIL_JOB, sendShareEmail);
+  await registerMailWorker(boss, SEND_INVITE_JOB, sendInvite);
+
   await boss.schedule(CLEANUP_JOB, CLEANUP_CRON, {}, { tz: "UTC" });
 }
 
@@ -184,6 +296,7 @@ export async function startWorkers(): Promise<void> {
     { getOrganizationRepository },
     { enforceThumbCacheLimits, getDriveRuntime },
     { readStripMetadataFallback },
+    { sendInviteEmail, sendMagicLinkEmail, sendShareEmail },
     { runCleanup },
   ] = await Promise.all([
     import("@/server/albums/runtime"),
@@ -193,6 +306,7 @@ export async function startWorkers(): Promise<void> {
     import("@/server/organizations/runtime"),
     import("@/server/drive"),
     import("@/server/drive/config"),
+    import("@/server/mail"),
     import("./cleanup"),
   ]);
 
@@ -228,5 +342,8 @@ export async function startWorkers(): Promise<void> {
         analytics: analyticsCleanup,
         enforceCacheLimits: enforceThumbCacheLimits,
       }),
+    sendMagicLink: (data) => sendMagicLinkEmail(data),
+    sendShareEmail: (data) => sendShareEmail(data),
+    sendInvite: (data) => sendInviteEmail(data),
   });
 }

@@ -3,6 +3,8 @@ import "server-only";
 import { hashPassword } from "better-auth/crypto";
 
 import { getDb } from "@/server/db/client";
+import { enqueueSendMagicLink } from "@/server/jobs";
+import { getAppBaseUrl, isSmtpConfigured } from "@/server/mail/config";
 
 import type { ShareAdminRepository } from "./admin-repository";
 import { createDrizzleShareAdminRepository } from "./admin-repository";
@@ -25,10 +27,23 @@ export function getShareAdminService(): ShareAdminService {
   adminService ??= createShareAdminService({
     repository: adminRepository,
     hashPassword: (password) => hashPassword(password),
-    baseUrl: () =>
-      process.env.APP_URL?.trim() ||
-      process.env.BETTER_AUTH_URL?.trim() ||
-      "http://localhost:3000",
+    baseUrl: () => getAppBaseUrl(),
+    onMagicLinkIssued: async ({ shareId, slug, link }) => {
+      if (!isSmtpConfigured()) {
+        return;
+      }
+
+      const share = await getShareRepository().findBySlug(slug).catch(() => null);
+      await enqueueSendMagicLink({
+        to: link.email,
+        url: link.url,
+        albumTitle: share?.albumTitle ?? null,
+        photographerName: share?.photographerName ?? null,
+        expiresAt: link.expiresAt,
+        shareId,
+        recipientId: link.recipientId,
+      });
+    },
   });
   return adminService;
 }

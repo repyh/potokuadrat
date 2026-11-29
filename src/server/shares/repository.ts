@@ -129,6 +129,16 @@ export interface ShareRepository {
   ): Promise<SharePhotoRecord[]>;
   /** Atomically marks a magic-link token as used. */
   consumeRecipient(shareId: string, tokenHash: string): Promise<RecipientRecord | null>;
+  /**
+   * Rotates the magic-link token for an existing recipient on the share and clears
+   * `usedAt`. Returns null when the email is not on this share's recipient list.
+   */
+  rotateRecipientTokenByEmail(
+    shareId: string,
+    email: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<RecipientRecord | null>;
   createClientSession(
     shareId: string,
     email: string,
@@ -412,6 +422,21 @@ export function createDrizzleShareRepository(db: Database): ShareRepository {
             eq(shareRecipients.tokenHash, tokenHash),
             isNull(shareRecipients.usedAt),
             sql`(${shareRecipients.expiresAt} is null or ${shareRecipients.expiresAt} > now())`,
+          ),
+        )
+        .returning({ id: shareRecipients.id, email: shareRecipients.email });
+
+      return row ?? null;
+    },
+
+    async rotateRecipientTokenByEmail(shareId, email, tokenHash, expiresAt) {
+      const [row] = await db
+        .update(shareRecipients)
+        .set({ tokenHash, expiresAt, usedAt: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(shareRecipients.shareId, shareId),
+            eq(shareRecipients.email, email.trim().toLowerCase()),
           ),
         )
         .returning({ id: shareRecipients.id, email: shareRecipients.email });
