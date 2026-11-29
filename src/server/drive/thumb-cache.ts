@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -45,8 +46,9 @@ const DEFAULT_MAX_BYTES = 5 * 1024 ** 3;
 const DEFAULT_MAX_FILES = 200_000;
 const LIMIT_CHECK_EVERY_WRITES = 50;
 
-function etagFor(bytes: number, mtimeMs: number): string {
-  return `"${bytes}-${Math.floor(mtimeMs)}"`;
+function etagFor(mode: ThumbMode, body: Buffer): string {
+  const digest = createHash("sha256").update(body).digest("hex").slice(0, 16);
+  return `"${mode}-${body.length}-${digest}"`;
 }
 
 /**
@@ -65,7 +67,7 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
     return join(dir, `${id}-${width}-${mode}.jpg`);
   }
 
-  async function readCached(file: string): Promise<CachedThumbnail | null> {
+  async function readCached(file: string, mode: ThumbMode): Promise<CachedThumbnail | null> {
     const info = await stat(file).catch(() => null);
     if (!info?.isFile()) {
       return null;
@@ -78,7 +80,7 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
 
     return {
       body,
-      etag: etagFor(body.length, info.mtimeMs),
+      etag: etagFor(mode, body),
       contentType: "image/jpeg",
       file,
       fromCache: true,
@@ -135,7 +137,7 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
     }
 
     const file = fileFor(photo.id, width, mode);
-    const cached = await readCached(file);
+    const cached = await readCached(file, mode);
     if (cached) {
       return cached;
     }
@@ -158,7 +160,6 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
       await writeFile(temp, body);
       await rename(temp, file);
 
-      const info = await stat(file);
       writesSinceCheck += 1;
       if (writesSinceCheck >= LIMIT_CHECK_EVERY_WRITES) {
         writesSinceCheck = 0;
@@ -167,7 +168,7 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
 
       return {
         body,
-        etag: etagFor(body.length, info.mtimeMs),
+        etag: etagFor(mode, body),
         contentType: "image/jpeg",
         file,
         fromCache: false,

@@ -618,7 +618,7 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
 
       expect(first.status).toBe(200);
       expect(first.headers.get("content-type")).toBe("image/jpeg");
-      expect(first.headers.get("cache-control")).toMatch(/immutable/);
+      expect(first.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
       expect(Buffer.from(await first.arrayBuffer()).equals(SEED_JPEG)).toBe(true);
 
       const etag = first.headers.get("etag");
@@ -632,7 +632,69 @@ describe.skipIf(!databaseUrl)("share route handlers", () => {
       );
 
       expect(cached.status).toBe(304);
+      expect(cached.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
       expect(cached.headers.get("etag")).toBe(etag);
+    });
+
+    it("serves private cache-control for password and magic_link shares and isolates clean vs raw ETags", async () => {
+      const { hashPassword } = await import("better-auth/crypto");
+      const { hashMagicToken } = await import("@/server/shares/token");
+      const passwordHash = await hashPassword(PASSWORD);
+      const pwShareId = "20000000-0000-4000-8000-000000000011";
+      const magicShareId = "20000000-0000-4000-8000-000000000012";
+      const rawToken = "media-magic-token-1234";
+
+      await db.execute(sql`
+        INSERT INTO shares (id, album_id, slug, mode, password_hash, strip_metadata)
+        VALUES
+          (${pwShareId}, ${ALBUM_MEDIA}, 'media-password', 'password', ${passwordHash}, false),
+          (${magicShareId}, ${ALBUM_MEDIA}, 'media-magic', 'magic_link', NULL, true)
+      `);
+      await db.execute(sql`
+        INSERT INTO share_recipients (share_id, email, token_hash)
+        VALUES (${magicShareId}, 'guest@example.com', ${hashMagicToken(rawToken)})
+      `);
+
+      const pwUnlock = await accessRoute.POST(
+        jsonRequest("http://localhost:3000/api/share/media-password/access", { password: PASSWORD }),
+        context({ slug: "media-password" }),
+      );
+      const pwCookie = pwUnlock.headers.get("set-cookie")!.split(";")[0];
+
+      const rawThumb = await thumbRoute.GET(
+        new Request(`http://localhost:3000/s/media-password/thumb/${PHOTO_SEED}?w=400&m=raw`, {
+          headers: { cookie: pwCookie },
+        }),
+        context({ slug: "media-password", photoId: PHOTO_SEED }),
+      );
+      expect(rawThumb.status).toBe(200);
+      expect(rawThumb.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+      const rawEtag = rawThumb.headers.get("etag")!;
+
+      const pw304 = await thumbRoute.GET(
+        new Request(`http://localhost:3000/s/media-password/thumb/${PHOTO_SEED}?w=400&m=raw`, {
+          headers: { cookie: pwCookie, "if-none-match": rawEtag },
+        }),
+        context({ slug: "media-password", photoId: PHOTO_SEED }),
+      );
+      expect(pw304.status).toBe(304);
+      expect(pw304.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+
+      const magicUnlock = await magicRoute.POST(
+        jsonRequest("http://localhost:3000/api/share/media-magic/magic", { token: rawToken }),
+        context({ slug: "media-magic" }),
+      );
+      const magicCookie = magicUnlock.headers.get("set-cookie")!.split(";")[0];
+
+      const cleanThumb = await thumbRoute.GET(
+        new Request(`http://localhost:3000/s/media-magic/thumb/${PHOTO_SEED}?w=400&m=clean`, {
+          headers: { cookie: magicCookie, "if-none-match": rawEtag },
+        }),
+        context({ slug: "media-magic", photoId: PHOTO_SEED }),
+      );
+      expect(cleanThumb.status).toBe(200);
+      expect(cleanThumb.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+      expect(cleanThumb.headers.get("etag")).not.toBe(rawEtag);
     });
 
     it("rejects an unsupported width", async () => {

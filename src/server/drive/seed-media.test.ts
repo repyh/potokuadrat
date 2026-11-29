@@ -1,8 +1,10 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { buildJpeg, segment } from "@/test/jpeg";
 
 import { SEED_PHOTOS } from "./seed-photos";
 import { isSeedMedia, seedMedia, seedMediaUrl, warmSeedMedia } from "./seed-media";
@@ -138,6 +140,32 @@ describe("seedMedia", () => {
     vi.stubEnv("NODE_ENV", "production");
     await expect(seedMedia("seed-photo-01", 400)).resolves.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("isolates clean and raw ETags even for metadata-free JPEGs and strips EXIF on clean", async () => {
+    await writeFile(join(dir, "seed-photo-05-400.jpg"), JPEG);
+
+    const clean = await seedMedia("seed-photo-05", 400, "clean");
+    const raw = await seedMedia("seed-photo-05", 400, "raw");
+
+    expect(clean?.body.equals(JPEG)).toBe(true);
+    expect(raw?.body.equals(JPEG)).toBe(true);
+    expect(clean?.etag).toMatch(/^"seed-clean-/);
+    expect(raw?.etag).toMatch(/^"seed-raw-/);
+    expect(clean?.etag).not.toBe(raw?.etag);
+
+    const future = new Date(Date.now() + 60_000);
+    await utimes(join(dir, "seed-photo-05-400.jpg"), future, future);
+    const cleanAfterTouch = await seedMedia("seed-photo-05", 400, "clean");
+    expect(cleanAfterTouch?.etag).toBe(clean?.etag);
+
+    const withExif = buildJpeg([segment(0xe1, "Exif\0\0GPS 1.234,5.678")]);
+    await writeFile(join(dir, "seed-photo-06-400.jpg"), withExif);
+    const stripped = await seedMedia("seed-photo-06", 400, "clean");
+    const unstripped = await seedMedia("seed-photo-06", 400, "raw");
+    expect(stripped?.body.includes(Buffer.from("GPS"))).toBe(false);
+    expect(unstripped?.body.includes(Buffer.from("GPS"))).toBe(true);
+    expect(stripped?.etag).not.toBe(unstripped?.etag);
   });
 });
 

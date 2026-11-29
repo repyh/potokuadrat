@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { createLimiter } from "./limiter";
 import { SEED_PHOTOS, seedPhotoFor, type SeedPhoto } from "./seed-photos";
+import { stripJpegMetadata } from "./strip";
+import type { ThumbMode } from "./thumb-cache";
 
 const SEED_PHOTO_PATTERN = /^seed-photo-(\d{2})$/;
 const DEFAULT_DIR = ".cache/seed";
@@ -41,8 +44,18 @@ function fileFor(photo: SeedPhoto, width: number): string {
   return join(cacheDir(), `${photo.driveFileId}-${width}.jpg`);
 }
 
-function etagFor(bytes: number, mtimeMs: number): string {
-  return `"seed-${bytes}-${Math.floor(mtimeMs)}"`;
+function etagFor(body: Buffer, mode?: ThumbMode): string {
+  const digest = createHash("sha256").update(body).digest("hex").slice(0, 16);
+  return mode ? `"seed-${mode}-${body.length}-${digest}"` : `"seed-${body.length}-${digest}"`;
+}
+
+function finalizeSeedMedia(rawBody: Buffer, mode?: ThumbMode): SeedMedia {
+  const body = mode === "clean" ? stripJpegMetadata(rawBody) : rawBody;
+  return {
+    body,
+    contentType: "image/jpeg",
+    etag: etagFor(body, mode),
+  };
 }
 
 function cropHeight(photo: SeedPhoto, width: number): number {
@@ -65,7 +78,7 @@ export function seedMediaUrl(photo: SeedPhoto, width: number): string {
   return url.toString();
 }
 
-async function readCached(file: string): Promise<SeedMedia | null> {
+async function readCached(file: string): Promise<Buffer | null> {
   const info = await stat(file).catch(() => null);
   if (!info?.isFile() || info.size === 0) {
     return null;
@@ -76,7 +89,7 @@ async function readCached(file: string): Promise<SeedMedia | null> {
     return null;
   }
 
-  return { body, contentType: "image/jpeg", etag: etagFor(body.length, info.mtimeMs) };
+  return body;
 }
 
 async function download(photo: SeedPhoto, width: number): Promise<Buffer> {
@@ -103,25 +116,28 @@ async function download(photo: SeedPhoto, width: number): Promise<Buffer> {
   return body;
 }
 
-async function persist(file: string, body: Buffer): Promise<SeedMedia> {
+async function persist(file: string, body: Buffer): Promise<Buffer> {
   await mkdir(dirname(file), { recursive: true });
 
   const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(temp, body);
   await rename(temp, file);
 
-  const info = await stat(file);
-  return { body, contentType: "image/jpeg", etag: etagFor(body.length, info.mtimeMs) };
+  return body;
 }
 
-const inflight = new Map<string, Promise<SeedMedia>>();
+const inflight = new Map<string, Promise<Buffer>>();
 
 /**
  * Resolves the JPEG for a seeded photo at `width`, caching it under `SEED_MEDIA_DIR`
  * (default `.cache/seed/`). Returns `null` for ids that are not seed media. Concurrent
  * misses for the same file share one upstream request.
  */
-export async function seedMedia(driveFileId: string, width: number): Promise<SeedMedia | null> {
+export async function seedMedia(
+  driveFileId: string,
+  width: number,
+  mode?: ThumbMode,
+): Promise<SeedMedia | null> {
   if (!isSeedMedia(driveFileId)) {
     return null;
   }
@@ -138,20 +154,18 @@ export async function seedMedia(driveFileId: string, width: number): Promise<See
   const file = fileFor(photo, width);
   const cached = await readCached(file);
   if (cached) {
-    return cached;
+    return finalizeSeedMedia(cached, mode);
   }
 
-  const pending = inflight.get(file);
-  if (pending) {
-    return pending;
+  let pending = inflight.get(file);
+  if (!pending) {
+    pending = (async () => persist(file, await download(photo, width)))().finally(() => {
+      inflight.delete(file);
+    });
+    inflight.set(file, pending);
   }
 
-  const task = (async () => persist(file, await download(photo, width)))().finally(() => {
-    inflight.delete(file);
-  });
-
-  inflight.set(file, task);
-  return task;
+  return finalizeSeedMedia(await pending, mode);
 }
 
 /**
