@@ -1,20 +1,40 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import type { DriveStatus, OrganizationSettings } from "@/contracts/admin";
-import { ACCENT_PRESETS } from "@/contracts/branding";
+import { ACCENT_PRESETS, isLocalBrandingLogoPath } from "@/contracts/branding";
 import {
   getDriveStatusAction,
   updateOrganizationSettingsAction,
 } from "@/app/admin/settings/actions";
 import { BrandMark } from "@/components/brand-mark";
-import { Alert, Button, EmptyState, Field, Input, Switch, Tabs } from "@/components/ui";
+import { Alert, Button, Field, Input, Switch, Tabs } from "@/components/ui";
+
+import "./share-settings-analytics.css";
+import {
+  BRAND_INK_HEX,
+  BRAND_SURFACE_HEX,
+  DEFAULT_BRAND_ACCENT_HEX,
+  evaluateAccentContrast,
+  formatBrandingLogoFilename,
+  formatContrastRatio,
+  isValidHexColor,
+  validateBrandingLogoFile,
+} from "./branding-override";
+import {
+  buildAnalyticsRetentionSummary,
+  formatDriveSummary,
+  MIN_ORGANIZER_PASSWORD_LENGTH,
+  validateOrganizerPasswordChange,
+} from "./share-analytics";
 
 export interface SettingsFormProps {
   initialSettings: OrganizationSettings;
   driveStatus: DriveStatus;
+  serviceAccountEmail?: string | null;
   currentUser: {
     name: string;
     email: string;
@@ -25,6 +45,7 @@ export interface SettingsFormProps {
 export function SettingsForm({
   initialSettings,
   driveStatus: initialDriveStatus,
+  serviceAccountEmail = null,
   currentUser,
 }: SettingsFormProps) {
   const router = useRouter();
@@ -38,6 +59,8 @@ export function SettingsForm({
   const [footerEnabled, setFooterEnabled] = useState(initialSettings.footerEnabled);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const [accentError, setAccentError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [accountName, setAccountName] = useState(currentUser.name);
@@ -56,20 +79,71 @@ export function SettingsForm({
     message: string;
   } | null>(null);
 
+  const trimmedLogo = logo.trim();
+  const hasLocalLogo = Boolean(trimmedLogo && isLocalBrandingLogoPath(trimmedLogo));
+  const hasLegacyExternalLogo = Boolean(trimmedLogo && !hasLocalLogo);
+  const previewLogo = hasLocalLogo ? trimmedLogo : null;
+
+  const trimmedAccent = accent.trim();
+  const effectiveAccentHex = isValidHexColor(trimmedAccent)
+    ? trimmedAccent.toLowerCase()
+    : DEFAULT_BRAND_ACCENT_HEX;
+  const contrastReport = trimmedAccent
+    ? evaluateAccentContrast(trimmedAccent)
+    : evaluateAccentContrast(DEFAULT_BRAND_ACCENT_HEX);
+
+  const retention = buildAnalyticsRetentionSummary(initialSettings.analyticsRetentionMonths);
+  const driveSummary = formatDriveSummary(driveStatus);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) {
       return;
     }
 
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setFeedback({
+        tone: "danger",
+        title: "Organization name required",
+        message: "Enter an organization name before saving.",
+      });
+      return;
+    }
+
+    if (trimmedLogo && !isLocalBrandingLogoPath(trimmedLogo)) {
+      const message =
+        "Upload a local PNG, JPEG, or WebP logo image or clear the logo. External URLs are not allowed.";
+      setLogoError(message);
+      setFeedback({
+        tone: "danger",
+        title: "Upload-only logo required",
+        message,
+      });
+      return;
+    }
+
+    if (trimmedAccent && !isValidHexColor(trimmedAccent)) {
+      const message = "Use a six-digit hex color like #d9ef63.";
+      setAccentError(message);
+      setFeedback({
+        tone: "danger",
+        title: "Invalid accent color",
+        message,
+      });
+      return;
+    }
+
+    setLogoError(null);
+    setAccentError(null);
     setSaving(true);
     setFeedback(null);
 
     const result = await updateOrganizationSettingsAction({
-      name: name.trim(),
+      name: trimmedName,
       title: title.trim() || null,
-      logo: logo.trim() || null,
-      accent: accent.trim() || null,
+      logo: trimmedLogo || null,
+      accent: trimmedAccent || null,
       footerEnabled,
       stripMetadata,
     });
@@ -85,6 +159,13 @@ export function SettingsForm({
       return;
     }
 
+    setName(result.data.settings.name);
+    setTitle(result.data.settings.title ?? "");
+    setLogo(result.data.settings.logo ?? "");
+    setAccent(result.data.settings.accent ?? "");
+    setFooterEnabled(result.data.settings.footerEnabled);
+    setStripMetadata(result.data.settings.stripMetadata);
+
     setFeedback({
       tone: "success",
       title: "Settings saved",
@@ -96,7 +177,18 @@ export function SettingsForm({
   const handleUploadLogo = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || uploadingLogo) {
+    if (!file || uploadingLogo || saving) {
+      return;
+    }
+
+    const fileError = validateBrandingLogoFile(file);
+    if (fileError) {
+      setLogoError(fileError);
+      setFeedback({
+        tone: "danger",
+        title: "Logo upload failed",
+        message: fileError,
+      });
       return;
     }
 
@@ -104,6 +196,7 @@ export function SettingsForm({
     form.append("file", file);
 
     setUploadingLogo(true);
+    setLogoError(null);
     setFeedback(null);
     try {
       const res = await fetch("/api/admin/branding/logo", {
@@ -115,11 +208,13 @@ export function SettingsForm({
         error?: string;
       } | null;
 
-      if (!res.ok || !body?.url) {
+      if (!res.ok || !body?.url || !isLocalBrandingLogoPath(body.url)) {
+        const message = body?.error ?? "Unable to upload logo image.";
+        setLogoError(message);
         setFeedback({
           tone: "danger",
           title: "Logo upload failed",
-          message: body?.error ?? "Unable to upload logo image.",
+          message,
         });
         return;
       }
@@ -131,14 +226,21 @@ export function SettingsForm({
         message: "Save settings to apply this logo across public shares.",
       });
     } catch {
+      const message = "Network error while uploading logo.";
+      setLogoError(message);
       setFeedback({
         tone: "danger",
         title: "Logo upload failed",
-        message: "Network error while uploading logo.",
+        message,
       });
     } finally {
       setUploadingLogo(false);
     }
+  };
+
+  const handleClearLogo = () => {
+    setLogoError(null);
+    setLogo("");
   };
 
   const handleSaveAccountName = async () => {
@@ -186,11 +288,13 @@ export function SettingsForm({
     if (savingPassword) {
       return;
     }
-    if (newPassword.length < 10) {
+
+    const validationError = validateOrganizerPasswordChange(currentPassword, newPassword);
+    if (validationError) {
       setFeedback({
         tone: "danger",
-        title: "Password too short",
-        message: "New password must be at least 10 characters.",
+        title: "Check password",
+        message: validationError,
       });
       return;
     }
@@ -259,42 +363,32 @@ export function SettingsForm({
     }
   };
 
-  const driveAlertTone =
-    driveStatus.state === "reachable"
-      ? "success"
-      : driveStatus.state === "failing"
-        ? "danger"
-        : "neutral";
-
-  const folderCount = driveStatus.folderCount ?? 0;
-  const driveAlertTitle =
-    driveStatus.state === "reachable"
-      ? `Connected (${folderCount} ${folderCount === 1 ? "folder" : "folders"} visible)`
-      : driveStatus.state === "failing"
-        ? "Connection failing"
-        : "Not configured";
-
-  const saveFooter = (
-    <div className="admin-settings-actions">
-      <Button
-        type="submit"
-        variant="primary"
-        size="md"
-        loading={saving}
-        disabled={saving}
-      >
-        Save settings
-      </Button>
-    </div>
-  );
-
   return (
     <section className="admin-page" aria-labelledby="settings-heading">
       <header className="admin-page-header">
         <div>
           <h1 id="settings-heading">Settings</h1>
+          <p className="auth-lede">
+            Organization, privacy, and access. Every share default is visible here.
+          </p>
         </div>
       </header>
+
+      <nav className="settings-subnav" aria-label="Settings pages">
+        <Link
+          href="/admin/settings"
+          aria-current="page"
+          className="settings-subnav-link is-active"
+        >
+          Branding &amp; Delivery
+        </Link>
+        <Link href="/admin/settings/users" className="settings-subnav-link">
+          Users
+        </Link>
+        <Link href="/admin/settings/audit" className="settings-subnav-link">
+          Audit log
+        </Link>
+      </nav>
 
       {feedback && (
         <Alert
@@ -306,7 +400,7 @@ export function SettingsForm({
         </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="admin-settings-sections" noValidate>
+      <div className="admin-settings-sections">
         <Tabs
           ariaLabel="Settings sections"
           activeId={activeTab}
@@ -314,181 +408,411 @@ export function SettingsForm({
           tabs={[
             {
               id: "branding",
-              label: "Branding",
+              label: "Branding & Delivery",
               content: (
                 <div className="admin-settings-panel">
-                  <p className="admin-settings-intro">
-                    Default studio identity inherited by every guest share folio unless
-                    overridden per share.
-                  </p>
-
-                  <div className="specimen-form-grid">
-                    <Field
-                      htmlFor="org-name"
-                      label="Organization name"
-                      optionalLabel="Required"
-                      hint="Shown in the admin spine and studio records."
+                  <div className="settings-o8-columns">
+                    <form
+                      onSubmit={handleSubmit}
+                      className="settings-o8-main"
+                      noValidate
                     >
-                      <Input
-                        id="org-name"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        disabled={saving}
-                        required
-                      />
-                    </Field>
-
-                    <Field
-                      htmlFor="org-title"
-                      label="Public folio title"
-                      optionalLabel="Optional"
-                      hint="Displayed in the top bar and share headers."
-                    >
-                      <Input
-                        id="org-title"
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        disabled={saving}
-                        placeholder="Atelier Kusuma"
-                      />
-                    </Field>
-
-                    <Field
-                      htmlFor="org-accent"
-                      label="Accent color"
-                      optionalLabel="Optional"
-                      hint="Hex color used for primary actions and active highlights."
-                    >
-                      <div className="admin-dialog-stack">
-                        <div className="admin-input-row">
-                          <Input
-                            id="org-accent"
-                            value={accent}
-                            onChange={(e) => setAccent(e.target.value)}
-                            disabled={saving}
-                            placeholder="#d9ef63"
-                          />
-                          <span
-                            className="brand-accent-preview"
-                            style={{ backgroundColor: accent.trim() || "#d9ef63" }}
-                            aria-hidden="true"
-                          />
+                      <section
+                        className="settings-card"
+                        aria-labelledby="settings-branding-heading"
+                      >
+                        <div className="settings-card-head">
+                          <h2
+                            id="settings-branding-heading"
+                            className="settings-card-eyebrow"
+                          >
+                            Organization branding
+                          </h2>
                         </div>
 
-                        <div className="brand-accent-presets" role="group" aria-label="Accent presets">
-                          {ACCENT_PRESETS.map((preset) => (
-                            <button
-                              key={preset.hex}
-                              type="button"
-                              className={`brand-accent-swatch ${
-                                accent.trim().toLowerCase() === preset.hex ? "is-active" : ""
-                              }`.trim()}
-                              onClick={() => setAccent(preset.hex)}
-                              disabled={saving}
-                              title={`${preset.label} (${preset.hex})`}
-                            >
-                              <span
-                                className="brand-accent-dot"
-                                style={{ backgroundColor: preset.hex }}
-                                aria-hidden="true"
-                              />
-                              <span>{preset.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </Field>
+                        <p className="settings-card-copy">
+                          Default studio identity inherited by every guest share folio
+                          unless overridden per share.
+                        </p>
 
-                    <Field
-                      htmlFor="org-logo"
-                      label="Logo image"
-                      optionalLabel="Optional"
-                      hint="Upload a PNG/JPEG/WebP file (up to 2 MB) or enter a URL."
-                    >
-                      <div className="admin-dialog-stack">
-                        <div className="brand-preview-row">
-                          <BrandMark title={title.trim() || name.trim() || "Potokuadrat"} logo={logo} />
-                          <div className="admin-input-row" style={{ flex: "1 1 200px" }}>
+                        <div className="specimen-form-grid">
+                          <Field
+                            htmlFor="org-name"
+                            label="Organization name"
+                            optionalLabel="Required"
+                            hint="Shown in the admin spine and studio records."
+                          >
                             <Input
-                              id="org-logo"
-                              value={logo}
-                              onChange={(e) => setLogo(e.target.value)}
-                              disabled={saving || uploadingLogo}
-                              placeholder="https://example.com/logo.png"
-                            />
-                            <input
-                              ref={logoInputRef}
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp"
-                              onChange={(e) => void handleUploadLogo(e)}
-                              hidden
-                            />
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="md"
-                              loading={uploadingLogo}
+                              id="org-name"
+                              value={name}
+                              maxLength={120}
+                              onChange={(e) => setName(e.target.value)}
                               disabled={saving}
-                              onClick={() => logoInputRef.current?.click()}
-                            >
-                              Upload
-                            </Button>
-                          </div>
+                              required
+                            />
+                          </Field>
+
+                          <Field
+                            htmlFor="org-title"
+                            label="Public folio title"
+                            optionalLabel="Optional"
+                            hint="Displayed in the top bar and share headers."
+                          >
+                            <Input
+                              id="org-title"
+                              value={title}
+                              maxLength={120}
+                              onChange={(e) => setTitle(e.target.value)}
+                              disabled={saving}
+                              placeholder="Atelier Kusuma"
+                            />
+                          </Field>
                         </div>
+
+                        <Field
+                          htmlFor="org-accent"
+                          label="Accent color"
+                          optionalLabel="Optional"
+                          hint="Pick a curated swatch or enter any 6-digit hex color (#rrggbb)."
+                          error={accentError ?? undefined}
+                        >
+                          <div className="admin-dialog-stack">
+                            <div className="settings-accent-input-row">
+                              <input
+                                type="color"
+                                className="settings-accent-picker"
+                                aria-label="Pick organization accent color"
+                                value={effectiveAccentHex}
+                                disabled={saving}
+                                onChange={(e) => {
+                                  setAccent(e.target.value);
+                                  setAccentError(null);
+                                }}
+                              />
+                              <Input
+                                id="org-accent"
+                                value={accent}
+                                maxLength={7}
+                                invalid={Boolean(accentError)}
+                                onChange={(e) => {
+                                  setAccent(e.target.value);
+                                  setAccentError(null);
+                                }}
+                                disabled={saving}
+                                placeholder={DEFAULT_BRAND_ACCENT_HEX}
+                              />
+                              {trimmedAccent && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={saving}
+                                  onClick={() => {
+                                    setAccent("");
+                                    setAccentError(null);
+                                  }}
+                                >
+                                  Clear
+                                </Button>
+                              )}
+                            </div>
+
+                            <div
+                              className="brand-accent-presets"
+                              role="group"
+                              aria-label="Accent presets"
+                            >
+                              {ACCENT_PRESETS.map((preset) => {
+                                const active =
+                                  trimmedAccent.toLowerCase() === preset.hex;
+                                return (
+                                  <button
+                                    key={preset.hex}
+                                    type="button"
+                                    aria-pressed={active}
+                                    className={`brand-accent-swatch ${
+                                      active ? "is-active" : ""
+                                    }`.trim()}
+                                    onClick={() => {
+                                      setAccent(preset.hex);
+                                      setAccentError(null);
+                                    }}
+                                    disabled={saving}
+                                    title={`${preset.label} (${preset.hex})`}
+                                  >
+                                    <span
+                                      className="brand-accent-dot"
+                                      style={{ backgroundColor: preset.hex }}
+                                      aria-hidden="true"
+                                    />
+                                    <span>{preset.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {contrastReport ? (
+                              <div
+                                className={`settings-contrast-badge ${
+                                  contrastReport.status === "fail" ? "is-fail" : ""
+                                }`.trim()}
+                                aria-live="polite"
+                              >
+                                <div className="settings-contrast-head">
+                                  <div className="settings-contrast-samples">
+                                    <span
+                                      className="settings-contrast-chip"
+                                      style={{
+                                        backgroundColor: contrastReport.hex,
+                                        color: contrastReport.recommendedForeground,
+                                      }}
+                                    >
+                                      Primary action
+                                    </span>
+                                    <span
+                                      className="settings-contrast-chip"
+                                      style={{
+                                        backgroundColor: BRAND_SURFACE_HEX,
+                                        color: contrastReport.hex,
+                                      }}
+                                    >
+                                      On paper
+                                    </span>
+                                  </div>
+
+                                  <div className="settings-contrast-ratios">
+                                    <span>
+                                      vs ink ({BRAND_INK_HEX}):{" "}
+                                      <strong>
+                                        {formatContrastRatio(contrastReport.inkRatio)}
+                                      </strong>
+                                      {contrastReport.passesInkAA ? " · AA pass" : ""}
+                                    </span>
+                                    <span>
+                                      vs surface ({BRAND_SURFACE_HEX}):{" "}
+                                      <strong>
+                                        {formatContrastRatio(contrastReport.surfaceRatio)}
+                                      </strong>
+                                      {contrastReport.passesSurfaceAA ? " · AA pass" : ""}
+                                      {!contrastReport.passesAA ? " · Low" : ""}
+                                    </span>
+                                  </div>
+                                </div>
+                                <p className="settings-contrast-note">
+                                  {trimmedAccent ? "" : "Default accent · "}
+                                  {contrastReport.message}
+                                </p>
+                              </div>
+                            ) : (
+                              <p className="settings-contrast-note">
+                                Enter a 6-digit hex color like #d9ef63 to verify contrast
+                                against {BRAND_INK_HEX} and {BRAND_SURFACE_HEX}.
+                              </p>
+                            )}
+                          </div>
+                        </Field>
+
+                        <Field
+                          htmlFor="org-logo"
+                          label="Logo image"
+                          optionalLabel="Optional"
+                          hint="Upload a local PNG, JPEG, or WebP file (up to 2 MB). External URLs are disabled."
+                          error={logoError ?? undefined}
+                        >
+                          <div className="settings-logo-box">
+                            <BrandMark
+                              title={title.trim() || name.trim() || "Potokuadrat"}
+                              logo={previewLogo}
+                            />
+
+                            <div className="settings-logo-copy">
+                              {hasLocalLogo ? (
+                                <>
+                                  <strong>Uploaded studio logo</strong>
+                                  <span title={trimmedLogo}>
+                                    {formatBrandingLogoFilename(trimmedLogo)}
+                                  </span>
+                                </>
+                              ) : hasLegacyExternalLogo ? (
+                                <>
+                                  <strong>Legacy external logo</strong>
+                                  <span>
+                                    Upload a local image or clear to use the initial mark.
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <strong>Using title initial mark</strong>
+                                  <span>No uploaded studio logo set yet.</span>
+                                </>
+                              )}
+                            </div>
+
+                            <div className="settings-logo-actions">
+                              <input
+                                ref={logoInputRef}
+                                id="org-logo"
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                onChange={(e) => void handleUploadLogo(e)}
+                                disabled={saving || uploadingLogo}
+                                hidden
+                              />
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={uploadingLogo}
+                                disabled={saving}
+                                onClick={() => logoInputRef.current?.click()}
+                              >
+                                {trimmedLogo ? "Replace logo" : "Upload logo"}
+                              </Button>
+                              {trimmedLogo && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={saving || uploadingLogo}
+                                  onClick={handleClearLogo}
+                                >
+                                  Clear
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </Field>
+                      </section>
+
+                      <section
+                        className="settings-card"
+                        aria-labelledby="settings-privacy-heading"
+                      >
+                        <div className="settings-card-head">
+                          <h2
+                            id="settings-privacy-heading"
+                            className="settings-card-eyebrow"
+                          >
+                            Delivery &amp; privacy
+                          </h2>
+                        </div>
+
+                        <p className="settings-card-copy">
+                          Control EXIF/IPTC metadata stripping on thumbnails and web
+                          exports, plus studio footer attribution.
+                        </p>
+
+                        <div className="specimen-selection-stack">
+                          <Switch
+                            id="strip-metadata"
+                            checked={stripMetadata}
+                            onChange={setStripMetadata}
+                            disabled={saving}
+                            label="Strip EXIF & IPTC metadata by default"
+                            description="EXIF, XMP, IPTC, and GPS removed before caching. Recommended for public client links."
+                          />
+
+                          <Switch
+                            id="footer-enabled"
+                            checked={footerEnabled}
+                            onChange={setFooterEnabled}
+                            disabled={saving}
+                            label="Show studio attribution in share footer"
+                          />
+                        </div>
+                      </section>
+
+                      <div className="admin-settings-actions">
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="md"
+                          loading={saving}
+                          disabled={saving || uploadingLogo}
+                        >
+                          Save settings
+                        </Button>
                       </div>
-                    </Field>
+                    </form>
+
+                    <aside
+                      className="settings-o8-aside"
+                      aria-label="Analytics retention and Drive status"
+                    >
+                      <section
+                        className="settings-card"
+                        aria-labelledby="settings-analytics-heading"
+                      >
+                        <div className="settings-card-head">
+                          <h2
+                            id="settings-analytics-heading"
+                            className="settings-card-eyebrow"
+                          >
+                            Analytics
+                          </h2>
+                        </div>
+
+                        <div className="settings-retention-row">
+                          <span className="settings-retention-label">Retention</span>
+                          <strong className="settings-retention-value">
+                            {retention.windowLabel}
+                          </strong>
+                        </div>
+
+                        <div className="settings-retention-meta">
+                          <span className="settings-retention-env">
+                            Configured via <code>{retention.envVar}</code>
+                          </span>
+                          <p className="settings-card-copy">{retention.privacySummary}</p>
+                          <p className="settings-card-copy">{retention.pruningSummary}</p>
+                        </div>
+                      </section>
+
+                      <section
+                        className="settings-card"
+                        aria-labelledby="settings-drive-heading"
+                      >
+                        <div className="settings-card-head">
+                          <h2
+                            id="settings-drive-heading"
+                            className="settings-card-eyebrow"
+                          >
+                            Drive
+                          </h2>
+                          <span className={`admin-status-pill ${driveSummary.pillClass}`}>
+                            {driveSummary.statusLabel}
+                          </span>
+                        </div>
+
+                        <p className="settings-card-copy">
+                          <strong>{driveSummary.headline}</strong> — {driveSummary.detail}
+                        </p>
+
+                        <div className="settings-drive-account">
+                          <span>Service account</span>
+                          {serviceAccountEmail ? (
+                            <code>{serviceAccountEmail}</code>
+                          ) : (
+                            <span>
+                              Read from <code>GOOGLE_DRIVE_KEY_FILE</code> on the server.
+                            </span>
+                          )}
+                          <span>
+                            Folders must be shared with this service account (Viewer).
+                          </span>
+                        </div>
+
+                        <div className="settings-drive-footer">
+                          <Link
+                            href="/admin/drive"
+                            className="ui-btn ui-btn-secondary ui-btn-sm"
+                          >
+                            <span className="ui-btn-label">Open Drive overview →</span>
+                          </Link>
+                        </div>
+                      </section>
+                    </aside>
                   </div>
-
-                  {saveFooter}
-                </div>
-              ),
-            },
-            {
-              id: "delivery",
-              label: "Delivery & Privacy",
-              content: (
-                <div className="admin-settings-panel">
-                  <p className="admin-settings-intro">
-                    Control EXIF/IPTC metadata stripping on thumbnails and web exports,
-                    plus studio footer attribution.
-                  </p>
-
-                  <div className="specimen-selection-stack">
-                    <Switch
-                      id="strip-metadata"
-                      checked={stripMetadata}
-                      onChange={setStripMetadata}
-                      disabled={saving}
-                      label="Strip EXIF & IPTC metadata by default"
-                      description="Recommended for public client links."
-                    />
-
-                    <Switch
-                      id="footer-enabled"
-                      checked={footerEnabled}
-                      onChange={setFooterEnabled}
-                      disabled={saving}
-                      label="Show studio attribution in share footer"
-                    />
-                  </div>
-
-                  {saveFooter}
-                </div>
-              ),
-            },
-            {
-              id: "integrations",
-              label: "Integrations",
-              content: (
-                <div className="admin-settings-panel">
-                  <p className="admin-settings-intro">
-                    Service-account credentials are read from{" "}
-                    <code>GOOGLE_DRIVE_KEY_FILE</code> on the server.
-                  </p>
-
-                  <Alert tone={driveAlertTone} title={driveAlertTitle}>
-                    {driveStatus.message}
-                  </Alert>
                 </div>
               ),
             },
@@ -533,8 +857,8 @@ export function SettingsForm({
                   <div className="admin-account-group is-separated">
                     <h2 className="admin-subsection-title">Password</h2>
                     <p className="admin-settings-intro">
-                      Rotate your sign-in password. New passwords require at least 10
-                      characters.
+                      Rotate your sign-in password. New passwords require at least{" "}
+                      {MIN_ORGANIZER_PASSWORD_LENGTH} characters.
                     </p>
 
                     <div className="specimen-form-grid">
@@ -552,7 +876,7 @@ export function SettingsForm({
                       <Field
                         htmlFor="account-new-password"
                         label="New password"
-                        hint="At least 10 characters."
+                        hint={`At least ${MIN_ORGANIZER_PASSWORD_LENGTH} characters.`}
                       >
                         <Input
                           id="account-new-password"
@@ -576,18 +900,6 @@ export function SettingsForm({
                       </Button>
                     </div>
                   </div>
-                </div>
-              ),
-            },
-            {
-              id: "team",
-              label: "Team & Roles",
-              content: (
-                <div className="admin-settings-panel">
-                  <EmptyState
-                    title="Team invitations"
-                    description="Photographer invitations and multi-user role management will appear here once team endpoints are connected."
-                  />
                 </div>
               ),
             },
@@ -619,11 +931,11 @@ export function SettingsForm({
                     Checked via <code>/api/health</code>.
                   </Alert>
 
-                  <Alert tone={driveAlertTone} title={driveAlertTitle}>
-                    {driveStatus.message}
+                  <Alert tone={driveSummary.tone} title={driveSummary.headline}>
+                    {driveSummary.detail}
                   </Alert>
 
-                  <div>
+                  <div className="specimen-inline-cluster">
                     <Button
                       variant="secondary"
                       loading={checkingHealth}
@@ -631,13 +943,19 @@ export function SettingsForm({
                     >
                       Run health check
                     </Button>
+                    <Link
+                      href="/admin/drive"
+                      className="ui-btn ui-btn-ghost ui-btn-md"
+                    >
+                      <span className="ui-btn-label">Inspect Drive →</span>
+                    </Link>
                   </div>
                 </div>
               ),
             },
           ]}
         />
-      </form>
+      </div>
     </section>
   );
 }
