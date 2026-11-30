@@ -1,0 +1,60 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin",
+}));
+
+import { AdminShell } from "./admin-shell";
+
+async function noopSignOut() {}
+
+describe("AdminShell", () => {
+  it("renders circular user initial avatar, Admin role badge, and email by default", () => {
+    const markup = renderToStaticMarkup(
+      createElement(
+        AdminShell,
+        {
+          organizationName: "Atelier Kusuma",
+          userName: "Christopher",
+          userEmail: "admin@potokuadrat.local",
+          signOutAction: noopSignOut,
+        },
+        createElement("div", null, "Overview body"),
+      ),
+    );
+
+    expect(markup).toContain('class="admin-spine-avatar"');
+    expect(markup).toContain(">C<");
+    expect(markup).toContain('data-role="admin"');
+    expect(markup).toContain(">Admin<");
+    expect(markup).toContain("admin@potokuadrat.local");
+    expect(markup).toContain("/admin/drive");
+    expect(markup).toContain("/admin/settings");
+  });
+
+  it("renders Member role badge and hides admin-only links for members", () => {
+    const markup = renderToStaticMarkup(
+      createElement(
+        AdminShell,
+        {
+          organizationName: "Atelier Kusuma",
+          userName: "Ada Lovelace",
+          userEmail: "ada@potokuadrat.local",
+          userRole: "member",
+          signOutAction: noopSignOut,
+        },
+        createElement("div", null, "Overview body"),
+      ),
+    );
+
+    expect(markup).toContain('class="admin-spine-avatar"');
+    expect(markup).toContain(">A<");
+    expect(markup).toContain('data-role="member"');
+    expect(markup).toContain(">Member<");
+    expect(markup).toContain("ada@potokuadrat.local");
+    expect(markup).not.toContain("/admin/drive");
+    expect(markup).not.toContain("/admin/settings");
+  });
+});

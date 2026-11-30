@@ -18,7 +18,7 @@ export const updateUserRoleSchema = z.object({
 export const resetUserPasswordSchema = z.object({
   newPassword: z
     .string()
-    .min(10, "Use at least 10 characters.")
+    .min(12, "Use at least 12 characters.")
     .max(128, "Keep the password under 128 characters."),
 });
 
@@ -41,6 +41,6 @@ export const acceptInvitationSchema = z.object({
     .max(80, "Keep the name under 80 characters."),
   password: z
     .string()
-    .min(10, "Use at least 10 characters.")
+    .min(12, "Use at least 12 characters.")
     .max(128, "Keep the password under 128 characters."),
 });

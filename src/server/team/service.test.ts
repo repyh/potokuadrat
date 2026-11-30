@@ -317,7 +317,7 @@ describe("createTeamService", () => {
       service.acceptInvitation({
         token: "valid-token-1234567890",
         name: "New User",
-        password: "short",
+        password: "elevenchars",
       }),
     ).rejects.toBeInstanceOf(TeamValidationError);
 

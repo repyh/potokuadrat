@@ -2,40 +2,90 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACCENT_PRESETS,
+  BRAND_INK_HEX,
+  BRAND_PAPER_HEX,
   LOCAL_BRANDING_LOGO_PATTERN,
   LOCAL_BRANDING_LOGO_PREFIX,
+  MIN_ACCENT_CONTRAST,
+  checkAccentContrast,
   isLocalBrandingLogoPath,
 } from "./branding";
 
-const INK = "#183c34";
-
-function luminance(hex: string): number {
-  const value = hex.replace("#", "");
-  const channels = [0, 2, 4].map((offset) => {
-    const channel = Number.parseInt(value.slice(offset, offset + 2), 16) / 255;
-    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-function contrastWithInk(hex: string): number {
-  const accent = luminance(hex);
-  const ink = luminance(INK);
-  const [lighter, darker] = accent > ink ? [accent, ink] : [ink, accent];
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
 describe("ACCENT_PRESETS", () => {
-  it("keeps ink text on a primary button readable", () => {
+  it("provides all ten wireframe presets with unique six-digit hex colors", () => {
+    expect(ACCENT_PRESETS.map((preset) => preset.label)).toEqual([
+      "Lime",
+      "Amber",
+      "Tangerine",
+      "Coral",
+      "Rose",
+      "Violet",
+      "Azure",
+      "Teal",
+      "Ink",
+      "Paper",
+    ]);
+
+    const seen = new Set<string>();
     for (const preset of ACCENT_PRESETS) {
-      expect(contrastWithInk(preset.hex), preset.label).toBeGreaterThanOrEqual(4.5);
+      expect(preset.hex).toMatch(/^#[0-9a-f]{6}$/i);
+      const normalized = preset.hex.toLowerCase();
+      expect(seen.has(normalized), preset.label).toBe(false);
+      seen.add(normalized);
     }
   });
 
-  it("uses six-digit hex colors", () => {
+  it("keeps every preset readable at WCAG AA contrast against ink or paper", () => {
     for (const preset of ACCENT_PRESETS) {
-      expect(preset.hex).toMatch(/^#[0-9a-f]{6}$/i);
+      const check = checkAccentContrast(preset.hex);
+      expect(check.valid, preset.label).toBe(true);
+      expect(check.passes, preset.label).toBe(true);
+      expect(check.bestContrast, preset.label).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+
+      if (check.recommendedForeground === BRAND_PAPER_HEX) {
+        expect(check.contrastWithPaper, `${preset.label} vs paper`).toBeGreaterThanOrEqual(
+          MIN_ACCENT_CONTRAST,
+        );
+        expect(check.contrastWithWhite, `${preset.label} vs white`).toBeGreaterThanOrEqual(
+          MIN_ACCENT_CONTRAST,
+        );
+      } else {
+        expect(check.contrastWithInk, `${preset.label} vs ink`).toBeGreaterThanOrEqual(
+          MIN_ACCENT_CONTRAST,
+        );
+      }
+    }
+  });
+});
+
+describe("checkAccentContrast", () => {
+  it("selects ink foreground for light accents and paper foreground for dark accents", () => {
+    const lime = checkAccentContrast("#d9ef63");
+    expect(lime.valid).toBe(true);
+    expect(lime.passes).toBe(true);
+    expect(lime.recommendedForeground).toBe(BRAND_INK_HEX);
+
+    const ink = checkAccentContrast("#183c34");
+    expect(ink.valid).toBe(true);
+    expect(ink.passes).toBe(true);
+    expect(ink.recommendedForeground).toBe(BRAND_PAPER_HEX);
+    expect(ink.contrastWithPaper).toBeGreaterThan(10);
+    expect(ink.contrastWithWhite).toBeGreaterThan(10);
+  });
+
+  it("rejects mid-tone hex colors that fail 4.5:1 against both ink and paper", () => {
+    for (const lowContrast of ["#888888", "#7d8a82", "#8a63d2", "#e4574c"]) {
+      const check = checkAccentContrast(lowContrast);
+      expect(check.valid, lowContrast).toBe(true);
+      expect(check.passes, lowContrast).toBe(false);
+    }
+  });
+
+  it("rejects malformed hex values", () => {
+    for (const malformed of ["", "lime", "#fff", "#12345g", "d9ef63"]) {
+      const check = checkAccentContrast(malformed);
+      expect(check.valid, malformed).toBe(false);
+      expect(check.passes, malformed).toBe(false);
     }
   });
 });

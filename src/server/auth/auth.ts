@@ -34,7 +34,7 @@ export function createAuth() {
     }),
     emailAndPassword: {
       enabled: true,
-      minPasswordLength: 10,
+      minPasswordLength: 12,
       maxPasswordLength: 128,
       autoSignIn: true,
     },

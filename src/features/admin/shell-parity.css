@@ -1,0 +1,87 @@
+/* ---------------------------------------------------------------------------
+   Admin shell & overview dashboard wireframe parity styles (O3)
+   Isolated from globals.css to avoid cross-wave merge conflicts.
+   --------------------------------------------------------------------------- */
+
+.admin-spine-link {
+  gap: 10px;
+}
+
+.admin-spine-marker {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  background: color-mix(in srgb, var(--paper) 22%, transparent);
+  transition: background-color 140ms ease;
+}
+
+.admin-spine-link.is-active .admin-spine-marker {
+  background: var(--accent);
+}
+
+.admin-spine-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-spine-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--paper) 16%, transparent);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.admin-spine-user {
+  min-width: 0;
+}
+
+.admin-spine-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-spine-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--paper) 26%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--paper) 82%, transparent);
+}
+
+.admin-spine-role[data-role="admin"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+
+.admin-drive-band-link {
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.admin-drive-band-link:hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--ground) 64%, var(--paper));
+  color: var(--ink);
+}
+
+.admin-drive-band-link .admin-drive-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

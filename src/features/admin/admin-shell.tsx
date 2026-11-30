@@ -7,13 +7,15 @@ import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui";
 import type { UserRole } from "@/contracts/team";
 
+import "./shell-parity.css";
+
 export interface AdminShellProps {
   organizationName: string;
   userName: string;
   userEmail: string;
   userRole?: UserRole;
   signOutAction: () => Promise<void>;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 const NAV_ITEMS = [
@@ -24,6 +26,10 @@ const NAV_ITEMS = [
   { href: "/admin/settings", label: "Settings", exact: false, adminOnly: true },
 ] as const;
 
+function formatRoleLabel(role: UserRole): string {
+  return role === "admin" ? "Admin" : "Member";
+}
+
 export function AdminShell({
   organizationName,
   userName,
@@ -33,7 +39,12 @@ export function AdminShell({
   children,
 }: AdminShellProps) {
   const pathname = usePathname();
-  const initial = organizationName.trim().charAt(0).toUpperCase() || "P";
+  const orgInitial = organizationName.trim().charAt(0).toUpperCase() || "P";
+  const userInitial =
+    userName.trim().charAt(0).toUpperCase() ||
+    userEmail.trim().charAt(0).toUpperCase() ||
+    "U";
+  const roleLabel = formatRoleLabel(userRole);
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => !item.adminOnly || userRole === "admin",
   );
@@ -44,7 +55,7 @@ export function AdminShell({
         <div className="admin-spine-top">
           <Link href="/admin" className="admin-spine-brand">
             <span className="brand-stamp" aria-hidden="true">
-              {initial}
+              {orgInitial}
             </span>
             <span className="admin-spine-org">{organizationName}</span>
           </Link>
@@ -62,6 +73,7 @@ export function AdminShell({
                   aria-current={isActive ? "page" : undefined}
                   className={`admin-spine-link ${isActive ? "is-active" : ""}`.trim()}
                 >
+                  <span className="admin-spine-marker" aria-hidden="true" />
                   <span>{item.label}</span>
                 </Link>
               );
@@ -70,9 +82,19 @@ export function AdminShell({
         </div>
 
         <div className="admin-spine-foot">
-          <div className="admin-spine-user">
-            <strong className="admin-spine-username">{userName}</strong>
-            <span className="admin-spine-email">{userEmail}</span>
+          <div className="admin-spine-profile">
+            <span className="admin-spine-avatar" aria-hidden="true">
+              {userInitial}
+            </span>
+            <div className="admin-spine-user">
+              <div className="admin-spine-identity">
+                <strong className="admin-spine-username">{userName}</strong>
+                <span className="admin-spine-role" data-role={userRole}>
+                  {roleLabel}
+                </span>
+              </div>
+              <span className="admin-spine-email">{userEmail}</span>
+            </div>
           </div>
 
           <form action={signOutAction}>
