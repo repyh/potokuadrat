@@ -52,8 +52,11 @@ export interface ShareAdminDeps {
   /** Absolute app URL used to build copyable magic links. */
   baseUrl: () => string;
   now?: () => Date;
-  /** Best-effort hook fired after issuing or reissuing a magic link (e.g. SMTP queue). */
-  onMagicLinkIssued?: (event: MagicLinkIssuedEvent) => Promise<void>;
+  /**
+   * Best-effort hook fired after issuing or reissuing a magic link (e.g. SMTP queue).
+   * Return `true` when an outbound email was queued, or `false` / `void` when manual delivery is needed.
+   */
+  onMagicLinkIssued?: (event: MagicLinkIssuedEvent) => Promise<boolean | void>;
   /** Optional audit writer for recording privacy and share-access events. */
   audit?: AuditWriter;
 }
@@ -234,17 +237,19 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
     shareId: string,
     slug: string,
     link: IssuedMagicLink,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (!deps.onMagicLinkIssued) {
-      return;
+      return false;
     }
 
     try {
-      await deps.onMagicLinkIssued({ shareId, slug, link });
+      const queued = await deps.onMagicLinkIssued({ shareId, slug, link });
+      return queued === true;
     } catch (error) {
       console.error(
         `[shares] failed to deliver magic-link notification for share ${shareId}: ${redactMailError(error)}`,
       );
+      return false;
     }
   }
 
@@ -268,8 +273,8 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
       url: magicLinkUrl(deps.baseUrl(), slug, token),
       expiresAt: expiresAt.toISOString(),
     };
-    await notifyMagicLinkIssued(shareId, slug, link);
-    return link;
+    const emailed = await notifyMagicLinkIssued(shareId, slug, link);
+    return { ...link, emailed };
   }
 
   async function updateShare(
@@ -655,8 +660,8 @@ export function createShareAdminService(deps: ShareAdminDeps): ShareAdminService
         url: magicLinkUrl(deps.baseUrl(), owned.slug, token),
         expiresAt: expiresAt.toISOString(),
       };
-      await notifyMagicLinkIssued(shareId, owned.slug, link);
-      return link;
+      const emailed = await notifyMagicLinkIssued(shareId, owned.slug, link);
+      return { ...link, emailed };
     },
   };
 }

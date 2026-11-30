@@ -208,6 +208,8 @@ export interface IssuedMagicLink {
   url: string;
   /** ISO 8601. */
   expiresAt: string;
+  /** True when the server queued an outbound SMTP email for this link; false when manual copy is needed. */
+  emailed?: boolean;
 }
 
 export const MAGIC_LINK_DELIVERIES = ["email", "manual"] as const;

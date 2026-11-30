@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { NewShareForm } from "@/features/admin/new-share-form";
 import { getAlbumService } from "@/server/albums/runtime";
 import { requireUser } from "@/server/auth/session";
+import { isSmtpConfigured } from "@/server/mail/config";
 import { getOrganizationService } from "@/server/organizations/runtime";
 
 export const metadata: Metadata = {
@@ -45,6 +46,7 @@ export default async function NewSharePage({ searchParams }: NewSharePageProps) 
         stripMetadata: organization.stripMetadata,
       }}
       todayDate={new Date().toISOString().slice(0, 10)}
+      smtpConfigured={isSmtpConfigured()}
     />
   );
 }

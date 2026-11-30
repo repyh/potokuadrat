@@ -1,0 +1,86 @@
+/* ---------------------------------------------------------------------------
+   Organizer Share Composer SMTP Awareness & Delivery Status (#115)
+   Isolated from globals.css and album-share-parity.css.
+   --------------------------------------------------------------------------- */
+
+.share-smtp-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.share-smtp-notice.is-enabled {
+  border-left: 3px solid var(--ink);
+}
+
+.share-smtp-notice.is-manual {
+  border-left: 3px solid #9a6700;
+  background: color-mix(in srgb, var(--ground) 38%, var(--paper));
+}
+
+.share-smtp-notice-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--ink);
+}
+
+.share-smtp-notice.is-manual .share-smtp-notice-icon {
+  color: #7c5200;
+}
+
+.share-smtp-notice-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.share-smtp-notice-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.share-smtp-notice-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--quiet);
+}
+
+.share-smtp-recipient-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.share-smtp-delivery-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.share-smtp-delivery-tag.is-emailed {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.share-smtp-delivery-tag.is-manual {
+  border-color: var(--line);
+  background: var(--ground);
+  color: var(--quiet);
+}
