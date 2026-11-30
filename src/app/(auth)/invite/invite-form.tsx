@@ -39,13 +39,14 @@ export function InviteForm({ token, email }: InviteFormProps) {
       <Field
         htmlFor="invite-password"
         label="Password"
-        hint="At least 10 characters."
+        hint="At least 12 characters."
       >
         <Input
           id="invite-password"
           name="password"
           type="password"
           autoComplete="new-password"
+          minLength={12}
           required
           disabled={pending}
         />

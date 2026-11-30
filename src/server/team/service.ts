@@ -368,8 +368,8 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
       if (name.length < 2 || name.length > 80) {
         throw new TeamValidationError("Enter a valid name.");
       }
-      if (input.password.length < 10 || input.password.length > 128) {
-        throw new TeamValidationError("Use between 10 and 128 characters for your password.");
+      if (input.password.length < 12 || input.password.length > 128) {
+        throw new TeamValidationError("Use between 12 and 128 characters for your password.");
       }
 
       const tokenHash = hashInviteToken(input.token.trim());
@@ -454,8 +454,8 @@ export function createTeamService(deps: TeamServiceDeps): TeamService {
     },
 
     async resetPassword(input, actor) {
-      if (input.newPassword.length < 10 || input.newPassword.length > 128) {
-        throw new TeamValidationError("Use between 10 and 128 characters for the password.");
+      if (input.newPassword.length < 12 || input.newPassword.length > 128) {
+        throw new TeamValidationError("Use between 12 and 128 characters for the password.");
       }
 
       const passwordHash = await deps.hashPassword(input.newPassword);

@@ -98,17 +98,20 @@ export default async function AdminPage() {
         </article>
       </div>
 
-      <div className={`admin-drive-band ${driveClass}`.trim()}>
+      <Link href="/admin/drive" className={`admin-drive-band admin-drive-band-link ${driveClass}`.trim()}>
         <span>
           <span className="admin-drive-dot" aria-hidden="true" />
           {driveLabel}
         </span>
         <span className="admin-drive-meta">
-          {stats.lastIndexedAt
-            ? `Last re-index ${formatRelative(stats.lastIndexedAt, now)}`
-            : "Never indexed"}
+          <span>
+            {stats.lastIndexedAt
+              ? `Last re-index ${formatRelative(stats.lastIndexedAt, now)}`
+              : "Never indexed"}
+          </span>
+          <span aria-hidden="true">→</span>
         </span>
-      </div>
+      </Link>
 
       <section className="admin-recent" aria-labelledby="recent-albums-heading">
         <div className="admin-recent-head">

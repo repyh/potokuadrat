@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pg", "pg-boss", "better-auth"],
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "3mb",
+    },
+  },
   turbopack: {
     root: projectRoot,
     rules: {

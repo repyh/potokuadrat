@@ -16,7 +16,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
   const [state, formAction, pending] = useActionState(loginAction, initialState);
 
   return (
-    <form action={formAction} className="auth-form" noValidate>
+    <form action={formAction} className="login-form" noValidate>
       {redirectTo && <input type="hidden" name="redirectTo" value={redirectTo} />}
 
       <Field htmlFor="email" label="Email">
@@ -25,6 +25,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
           name="email"
           type="email"
           autoComplete="email"
+          placeholder="you@studio.com"
           defaultValue={state.fields?.email}
           required
           disabled={pending}
@@ -37,6 +38,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
           name="password"
           type="password"
           autoComplete="current-password"
+          placeholder="••••••••••••"
           required
           disabled={pending}
         />
@@ -48,7 +50,13 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
         </Alert>
       )}
 
-      <Button type="submit" loading={pending} disabled={pending}>
+      <Button
+        type="submit"
+        className="login-submit-btn"
+        iconRight="→"
+        loading={pending}
+        disabled={pending}
+      >
         Sign in
       </Button>
     </form>

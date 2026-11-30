@@ -38,20 +38,29 @@ export default async function LoginPage({ searchParams }: PageProps) {
     typeof resolvedSearch.next === "string" ? resolvedSearch.next : undefined;
 
   return (
-    <section className="auth-panel" aria-labelledby="login-heading">
-      <p className="hero-eyebrow">Organizer</p>
-      <h1 id="login-heading">Sign in</h1>
-      <p className="auth-lede">
-        Manage albums, share links, and downloads for this installation.
-      </p>
+    <div className="login-wrap">
+      <section className="login-card" aria-labelledby="login-heading">
+        <Link href="/" className="login-logo" aria-label="Potokuadrat home">
+          P
+        </Link>
 
-      <LoginForm redirectTo={redirectTo} />
+        <h1 id="login-heading" className="login-heading">
+          Sign in
+        </h1>
+        <p className="login-subtitle">Potokuadrat · organizer access</p>
 
-      {!hasUsers && (
-        <p className="auth-note">
-          First run? <Link href="/setup">Set up the admin account</Link>.
-        </p>
-      )}
-    </section>
+        <LoginForm redirectTo={redirectTo} />
+
+        <p className="login-forgot">Forgot password? Ask another admin to reset it.</p>
+
+        {!hasUsers && (
+          <p className="login-setup-note">
+            First run? <Link href="/setup">Set up the admin account</Link>.
+          </p>
+        )}
+      </section>
+
+      <p className="login-footer-note">No external accounts. Users are invited by an admin.</p>
+    </div>
   );
 }

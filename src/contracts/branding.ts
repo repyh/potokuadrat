@@ -24,19 +24,102 @@ export function isLocalBrandingLogoPath(value: string): boolean {
   return LOCAL_BRANDING_LOGO_PATTERN.test(value);
 }
 
+export const BRAND_INK_HEX = "#183c34";
+export const BRAND_PAPER_HEX = "#f8f8f0";
+export const BRAND_WHITE_HEX = "#ffffff";
+export const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+/** WCAG AA normal-text contrast ratio required for readable primary actions. */
+export const MIN_ACCENT_CONTRAST = 4.5;
+
 export interface AccentPreset {
   label: string;
   hex: string;
 }
 
+/**
+ * Ten curated accents aligned with wireframe O1. Every preset passes >= 4.5:1
+ * WCAG AA text contrast against either botanical ink (`#183c34`) or the paper
+ * surface (`#f8f8f0` / `#ffffff`).
+ */
 export const ACCENT_PRESETS: readonly AccentPreset[] = [
-  { label: "Lime leaf", hex: "#d9ef63" },
-  { label: "Warm ochre", hex: "#d4a24c" },
-  { label: "Pale sky", hex: "#b8d8e8" },
-  { label: "Blush", hex: "#f0c9c0" },
-  { label: "Mint", hex: "#c9f0d4" },
-  { label: "Butter", hex: "#f5e6a8" },
+  { label: "Lime", hex: "#d9ef63" },
+  { label: "Amber", hex: "#f2c14e" },
+  { label: "Tangerine", hex: "#ef8b4b" },
+  { label: "Coral", hex: "#c43e34" },
+  { label: "Rose", hex: "#b83270" },
+  { label: "Violet", hex: "#6f47bc" },
+  { label: "Azure", hex: "#2e6bc4" },
+  { label: "Teal", hex: "#35b39a" },
+  { label: "Ink", hex: "#183c34" },
+  { label: "Paper", hex: "#f1f1ea" },
 ] as const;
+
+export interface AccentContrastCheck {
+  valid: boolean;
+  contrastWithInk: number;
+  contrastWithPaper: number;
+  contrastWithWhite: number;
+  bestContrast: number;
+  recommendedForeground: typeof BRAND_INK_HEX | typeof BRAND_PAPER_HEX;
+  passes: boolean;
+}
+
+export function isHexColor(value: string): boolean {
+  return HEX_COLOR_PATTERN.test(value.trim());
+}
+
+export function relativeLuminance(hex: string): number {
+  const normalized = hex.trim().replace("#", "");
+  const channels = [0, 2, 4].map((offset) => {
+    const channel = Number.parseInt(normalized.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+export function contrastRatio(hexA: string, hexB: string): number {
+  const lumA = relativeLuminance(hexA);
+  const lumB = relativeLuminance(hexB);
+  const [lighter, darker] = lumA > lumB ? [lumA, lumB] : [lumB, lumA];
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Evaluates a hex accent against both the botanical ink foreground (`#183c34`)
+ * and the paper surfaces (`#f8f8f0`, `#ffffff`). A valid accent must reach at
+ * least 4.5:1 against either ink or paper so primary actions remain legible.
+ */
+export function checkAccentContrast(hex: string): AccentContrastCheck {
+  const trimmed = hex.trim();
+  if (!isHexColor(trimmed)) {
+    return {
+      valid: false,
+      contrastWithInk: 0,
+      contrastWithPaper: 0,
+      contrastWithWhite: 0,
+      bestContrast: 0,
+      recommendedForeground: BRAND_INK_HEX,
+      passes: false,
+    };
+  }
+
+  const contrastWithInk = contrastRatio(trimmed, BRAND_INK_HEX);
+  const contrastWithPaper = contrastRatio(trimmed, BRAND_PAPER_HEX);
+  const contrastWithWhite = contrastRatio(trimmed, BRAND_WHITE_HEX);
+  const useInk = contrastWithInk >= contrastWithPaper;
+  const bestContrast = useInk ? contrastWithInk : contrastWithPaper;
+
+  return {
+    valid: true,
+    contrastWithInk,
+    contrastWithPaper,
+    contrastWithWhite,
+    bestContrast,
+    recommendedForeground: useInk ? BRAND_INK_HEX : BRAND_PAPER_HEX,
+    passes: bestContrast >= MIN_ACCENT_CONTRAST,
+  };
+}
 
 /**
  * Effective branding resolved on the server (share override -> album -> organization).

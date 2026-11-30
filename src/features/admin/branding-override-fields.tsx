@@ -301,7 +301,7 @@ export function BrandingOverrideFields({
                     className="brand-contrast-chip"
                     style={{
                       backgroundColor: contrastReport.hex,
-                      color: BRAND_INK_HEX,
+                      color: contrastReport.recommendedForeground,
                     }}
                   >
                     Primary action
@@ -322,14 +322,16 @@ export function BrandingOverrideFields({
                     vs ink ({BRAND_INK_HEX}):{" "}
                     <span className="brand-contrast-status">
                       {formatContrastRatio(contrastReport.inkRatio)}
-                    </span>{" "}
-                    {contrastReport.passesInkAA ? "· AA pass" : "· Low"}
+                    </span>
+                    {contrastReport.passesInkAA ? " · AA pass" : ""}
                   </span>
                   <span>
                     vs surface ({BRAND_SURFACE_HEX}):{" "}
                     <span className="brand-contrast-status">
                       {formatContrastRatio(contrastReport.surfaceRatio)}
                     </span>
+                    {contrastReport.passesSurfaceAA ? " · AA pass" : ""}
+                    {!contrastReport.passesAA ? " · Low" : ""}
                   </span>
                 </div>
               </div>

@@ -15,22 +15,31 @@ import {
 } from "./branding-override";
 
 describe("branding-override contrast checks (O7 & O14)", () => {
-  it("passes WCAG AA contrast against ink (#183c34) for every curated accent preset", () => {
+  it("passes WCAG AA contrast against either ink (#183c34) or paper (#f8f8f0) for every curated accent preset", () => {
+    expect(ACCENT_PRESETS).toHaveLength(10);
+
     for (const preset of ACCENT_PRESETS) {
       const report = evaluateAccentContrast(preset.hex);
       expect(report, preset.label).not.toBeNull();
-      expect(report?.passesInkAA, preset.label).toBe(true);
+      expect(report?.passesInkAA || report?.passesSurfaceAA, preset.label).toBe(true);
+      expect(report?.passesAA, preset.label).toBe(true);
       expect(report?.status, preset.label).toBe("pass");
-      expect(report?.inkRatio ?? 0, preset.label).toBeGreaterThanOrEqual(4.5);
+      expect(
+        Math.max(report?.inkRatio ?? 0, report?.surfaceRatio ?? 0),
+        preset.label,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("warns for dark accents that contrast on surface (#f8f8f0) but fail against ink (#183c34)", () => {
+  it("passes dark accents that contrast on paper (#f8f8f0) and recommends paper foreground text", () => {
     const darkReport = evaluateAccentContrast("#1f2e28");
     expect(darkReport).not.toBeNull();
     expect(darkReport?.passesInkAA).toBe(false);
     expect(darkReport?.passesSurfaceAA).toBe(true);
-    expect(darkReport?.status).toBe("warn");
+    expect(darkReport?.passesAA).toBe(true);
+    expect(darkReport?.recommendedForeground).toBe(BRAND_SURFACE_HEX);
+    expect(darkReport?.status).toBe("pass");
+    expect(darkReport?.message).toContain(BRAND_SURFACE_HEX);
   });
 
   it("flags mid-tone colors with low contrast against both ink and surface", () => {
@@ -38,6 +47,7 @@ describe("branding-override contrast checks (O7 & O14)", () => {
     expect(midReport).not.toBeNull();
     expect(midReport?.passesInkAA).toBe(false);
     expect(midReport?.passesSurfaceAA).toBe(false);
+    expect(midReport?.passesAA).toBe(false);
     expect(midReport?.status).toBe("fail");
   });
 
