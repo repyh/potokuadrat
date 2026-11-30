@@ -5,7 +5,7 @@ import { getAlbumService } from "@/server/albums/runtime";
 import { requireUser } from "@/server/auth/session";
 
 export const metadata: Metadata = {
-  title: "Albums — Potokuadrat",
+  title: "Albums",
 };
 
 export default async function AdminAlbumsPage() {

@@ -10,7 +10,7 @@ import { getShareAdminService } from "@/server/shares/runtime";
 import { shareIdSchema } from "@/server/shares/validation";
 
 export const metadata: Metadata = {
-  title: "Share — Potokuadrat",
+  title: "Share",
 };
 
 export const instant = false;

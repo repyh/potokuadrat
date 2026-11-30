@@ -1,29 +1,32 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import type { CSSProperties, ReactNode } from "react";
 
 import { toBrandCssVars } from "@/contracts/branding";
-import { getDb } from "@/server/db/client";
-import { organizations } from "@/server/db/schema";
+import {
+  getOrganizationBrand,
+  organizationBrandTitle,
+} from "@/server/organizations/brand";
 
 import "./auth-wireframe.css";
 
 export const instant = false;
 
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  const brandTitle = organizationBrandTitle(await getOrganizationBrand());
+  return {
+    title: {
+      default: brandTitle,
+      template: `%s — ${brandTitle}`,
+    },
+  };
+}
+
 export default async function AuthLayout({ children }: { children: ReactNode }) {
   await connection();
-
-  let brandAccent: string | null = null;
-  try {
-    const [organization] = await getDb()
-      .select({ accent: organizations.accent })
-      .from(organizations)
-      .limit(1);
-    brandAccent = organization?.accent ?? null;
-  } catch (error) {
-    console.error("[auth] organization accent lookup failed:", error);
-  }
-
-  const brandStyle = toBrandCssVars(brandAccent) as CSSProperties | undefined;
+  const brand = await getOrganizationBrand();
+  const brandStyle = toBrandCssVars(brand?.accent ?? null) as CSSProperties | undefined;
 
   return (
     <main className="auth-shell" style={brandStyle}>

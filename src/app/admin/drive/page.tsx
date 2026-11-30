@@ -6,7 +6,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { getDriveOverview } from "@/server/drive/overview";
 
 export const metadata: Metadata = {
-  title: "Drive — Potokuadrat",
+  title: "Drive",
 };
 
 export const instant = false;

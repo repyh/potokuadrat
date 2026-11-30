@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { Alert, EmptyState } from "@/components/ui";
 import { RecentAlbumsTable } from "@/features/admin/recent-albums-table";
@@ -9,10 +10,16 @@ import { requireUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { organizations } from "@/server/db/schema";
 import { checkDriveStatus } from "@/server/drive/status";
+import {
+  getOrganizationBrand,
+  organizationBrandTitle,
+} from "@/server/organizations/brand";
 
-export const metadata: Metadata = {
-  title: "Overview — Potokuadrat",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  const brandTitle = organizationBrandTitle(await getOrganizationBrand());
+  return { title: `Overview — ${brandTitle}` };
+}
 
 export default async function AdminPage() {
   const session = await requireUser();

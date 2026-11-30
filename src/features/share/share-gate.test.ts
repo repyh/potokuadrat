@@ -9,6 +9,19 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+vi.mock("next/server", () => ({ connection: async () => {} }));
+
+vi.mock("@/server/organizations/brand", () => ({
+  getOrganizationBrand: async () => ({
+    name: "Atelier",
+    title: "Atelier Kusuma",
+    logo: "/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png",
+    accent: null,
+  }),
+  organizationBrandTitle: (brand: { name?: string; title?: string | null } | null) =>
+    brand?.title?.trim() || brand?.name?.trim() || "Potokuadrat",
+}));
+
 import ShareNotFound from "@/app/s/[slug]/not-found";
 
 import {
@@ -245,10 +258,15 @@ describe("ShareAccessGate (C1 & C6 states)", () => {
 });
 
 describe("ShareNotFound (C6 404 page)", () => {
-  it("renders the C6 unavailable panel inside client chrome with zero links to /", () => {
-    const markup = renderToStaticMarkup(createElement(ShareNotFound));
+  it("renders the C6 unavailable panel inside client chrome with zero links to /", async () => {
+    const markup = renderToStaticMarkup(await ShareNotFound());
 
     expect(markup).toContain("Private client gallery");
+    expect(markup).toContain("Atelier Kusuma");
+    expect(markup).toContain(
+      'src="/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png"',
+    );
+    expect(markup).not.toContain("Potokuadrat");
     expect(markup).toContain("Gallery unavailable");
     expect(markup).toContain("This folio is not available");
     expect(markup).toContain(SHARE_GATE_HELPER_NOTE);

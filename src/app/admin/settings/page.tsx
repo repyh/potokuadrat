@@ -8,7 +8,7 @@ import { checkDriveStatus } from "@/server/drive/status";
 import { getOrganizationService } from "@/server/organizations/runtime";
 
 export const metadata: Metadata = {
-  title: "Settings — Potokuadrat",
+  title: "Settings",
 };
 
 export const instant = false;
