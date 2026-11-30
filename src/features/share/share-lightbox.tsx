@@ -20,6 +20,47 @@ export interface ShareLightboxProps {
   onToggleFavorite: (photoId: string) => void;
 }
 
+export function buildPhotoViewUrl(slug: string, photoId: string): string {
+  return `/api/share/${encodeURIComponent(slug)}/photos/${encodeURIComponent(photoId)}/view`;
+}
+
+/**
+ * Tracks deduplicated lightbox photo-view keys within a single open session.
+ * Returns true the first time a (slug, photoId) pair is seen and records it.
+ */
+export function shouldRecordPhotoView(
+  recordedKeys: Set<string>,
+  slug: string,
+  photoId: string,
+): boolean {
+  const key = `${slug}:${photoId}`;
+  if (recordedKeys.has(key)) {
+    return false;
+  }
+  recordedKeys.add(key);
+  return true;
+}
+
+/**
+ * Fires a best-effort analytics beacon for a lightbox photo view.
+ * Never throws on network or HTTP failures.
+ */
+export async function recordSharePhotoView(
+  slug: string,
+  photoId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  try {
+    const response = await fetchImpl(buildPhotoViewUrl(slug, photoId), {
+      method: "POST",
+      keepalive: true,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 function formatBytes(bytes: number | null): string | null {
   if (!bytes || bytes <= 0) {
     return null;
@@ -43,7 +84,19 @@ export function ShareLightbox({
   onToggleFavorite,
 }: ShareLightboxProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const recordedViewsRef = useRef<Set<string>>(new Set());
   const photo = activeIndex !== null ? photos[activeIndex] ?? null : null;
+
+  useEffect(() => {
+    if (!photo) {
+      recordedViewsRef.current.clear();
+      return;
+    }
+
+    if (shouldRecordPhotoView(recordedViewsRef.current, slug, photo.id)) {
+      void recordSharePhotoView(slug, photo.id);
+    }
+  }, [photo, slug]);
 
   useEffect(() => {
     const el = dialogRef.current;

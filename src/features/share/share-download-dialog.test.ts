@@ -177,4 +177,52 @@ describe("ShareDownloadDialog markup", () => {
     expect(markup).not.toContain("/api/share/hi-res-shoot/download.zip");
     expect(markup).toContain("disabled");
   });
+
+  it("supports selected-photo scope with explicit ids and enforces 500-photo / 2 GB limits", () => {
+    const selectedOk = renderToStaticMarkup(
+      createElement(ShareDownloadDialog, {
+        open: true,
+        onClose: () => {},
+        slug: "seed-public",
+        mode: "magic_link",
+        allowedQualities: ["original", "web"],
+        totalCount: 24,
+        totalBytes: 240 * 1024 * 1024,
+        favoriteIds: ["p1"],
+        selectedPhotoIds: ["p2", "p3"],
+        initialScope: "selected",
+        photoBytesById: {
+          p2: 5 * 1024 * 1024,
+          p3: 7 * 1024 * 1024,
+        },
+      }),
+    );
+
+    expect(selectedOk).toContain("Selected (2)");
+    expect(selectedOk).toContain("12.0 MB");
+    expect(selectedOk).toContain(
+      'href="/api/share/seed-public/download.zip?quality=original&amp;scope=all&amp;ids=p2%2Cp3"',
+    );
+    expect(selectedOk).toContain("Download ZIP (2)");
+
+    const over500 = Array.from({ length: MAX_ZIP_PHOTOS + 1 }, (_, i) => `p-${i}`);
+    const selectedBlocked = renderToStaticMarkup(
+      createElement(ShareDownloadDialog, {
+        open: true,
+        onClose: () => {},
+        slug: "seed-public",
+        mode: "public",
+        allowedQualities: ["original", "web"],
+        totalCount: 600,
+        totalBytes: 600 * 1024 * 1024,
+        favoriteIds: [],
+        selectedPhotoIds: over500,
+        initialScope: "selected",
+      }),
+    );
+
+    expect(selectedBlocked).toContain("Selection exceeds single-ZIP limit");
+    expect(selectedBlocked).toContain("501 photos");
+    expect(selectedBlocked).not.toContain("/api/share/seed-public/download.zip");
+  });
 });

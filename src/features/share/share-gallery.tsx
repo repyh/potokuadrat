@@ -1,14 +1,31 @@
 "use client";
 
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 
 import type { Photo, PhotoFilter, PhotoPage, PhotoSort } from "@/contracts/album";
 import type { DownloadQuality, GalleryAlbum, SharePolicy } from "@/contracts/share";
+import { BrandMark } from "@/components/brand-mark";
 import { Alert, Button, EmptyState, Select } from "@/components/ui";
 
 import { formatShareBytes } from "./format-bytes";
 import { countFavorites, loadAllRemainingPhotos, resolveGalleryTotal } from "./gallery-pages";
+import {
+  buildSelectedArchiveUrl,
+  distributeMasonryColumns,
+  formatPhotoAspectRatio,
+  getUnfavoritedSelectedIds,
+  resolveMasonryColumnCount,
+  resolvePhotoAspectRatio,
+  selectAllVisibleIds,
+  toggleSelectedId,
+  useMasonryColumnCount,
+} from "./masonry";
+import {
+  estimateSelectionBytes,
+  evaluateArchiveLimit,
+  type ShareDownloadDialogScope,
+} from "./share-download-dialog";
 import { ShareGridSkeleton } from "./share-grid-skeleton";
 import {
   buildShareThumbSrcSet,
@@ -18,12 +35,21 @@ import {
 } from "./thumb-url";
 import { useShareFavorites } from "./use-share-favorites";
 import "./client-gate-dialog.css";
+import "./share-gallery-wireframe.css";
 
 export {
+  buildSelectedArchiveUrl,
   buildShareThumbSrcSet,
   buildShareThumbUrl,
+  distributeMasonryColumns,
+  formatPhotoAspectRatio,
   formatShareBytes,
+  getUnfavoritedSelectedIds,
+  resolveMasonryColumnCount,
+  resolvePhotoAspectRatio,
   resolveShareThumbMode,
+  selectAllVisibleIds,
+  toggleSelectedId,
   type ShareThumbMode,
 };
 
@@ -49,11 +75,14 @@ interface SharePhotoTileProps {
   photo: Photo;
   index: number;
   isFavorite: boolean;
+  selectMode: boolean;
+  isSelected: boolean;
   stripMetadata: boolean;
   showDownloadCta: boolean;
   preferredQuality: DownloadQuality;
   onOpen: (index: number) => void;
   onToggleFavorite: (photoId: string) => void;
+  onToggleSelect: (photoId: string) => void;
 }
 
 export const SharePhotoTile = memo(function SharePhotoTile({
@@ -61,26 +90,65 @@ export const SharePhotoTile = memo(function SharePhotoTile({
   photo,
   index,
   isFavorite,
+  selectMode,
+  isSelected,
   stripMetadata,
   showDownloadCta,
   preferredQuality,
   onOpen,
   onToggleFavorite,
+  onToggleSelect,
 }: SharePhotoTileProps) {
-  const aspectRatio =
-    photo.width && photo.height ? `${photo.width} / ${photo.height}` : "4 / 3";
+  const aspectRatio = formatPhotoAspectRatio(photo);
   const thumbKey = `${slug}:${photo.id}:${stripMetadata ? "clean" : "raw"}`;
   const [failedThumbKey, setFailedThumbKey] = useState<string | null>(null);
   const showFallback = isShareThumbUnavailable(photo.thumbStatus, failedThumbKey === thumbKey);
 
+  const handleMediaClick = () => {
+    if (selectMode) {
+      onToggleSelect(photo.id);
+      return;
+    }
+    onOpen(index);
+  };
+
   return (
-    <article className="share-tile">
+    <article
+      className={`share-tile ${selectMode ? "is-select-mode" : ""} ${isSelected ? "is-selected" : ""}`.trim()}
+    >
+      {selectMode && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isSelected}
+          aria-label={isSelected ? `Deselect ${photo.name}` : `Select ${photo.name}`}
+          onClick={() => onToggleSelect(photo.id)}
+          className="share-tile-select-btn"
+        >
+          {isSelected && (
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M3.25 8.5 6.5 11.75 12.75 4.75"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+        </button>
+      )}
+
       <button
         type="button"
-        onClick={() => onOpen(index)}
+        onClick={handleMediaClick}
         className="share-tile-media"
         style={{ aspectRatio }}
-        aria-label={`Open ${photo.name}`}
+        aria-label={
+          selectMode
+            ? `${isSelected ? "Deselect" : "Select"} ${photo.name}`
+            : `Open ${photo.name}`
+        }
       >
         {showFallback ? (
           <span className="share-tile-fallback" data-testid="share-tile-fallback">
@@ -122,7 +190,7 @@ export const SharePhotoTile = memo(function SharePhotoTile({
             <img
               src={buildShareThumbUrl(slug, photo.id, 400, stripMetadata)}
               srcSet={buildShareThumbSrcSet(slug, photo.id, stripMetadata)}
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
+              sizes="(max-width: 640px) 50vw, (max-width: 920px) 33vw, 25vw"
               width={photo.width ?? undefined}
               height={photo.height ?? undefined}
               alt={photo.name}
@@ -135,6 +203,12 @@ export const SharePhotoTile = memo(function SharePhotoTile({
           </>
         )}
       </button>
+
+      {!showFallback && (
+        <div className="share-tile-caption" aria-hidden="true">
+          {photo.name}
+        </div>
+      )}
 
       <div className="share-tile-overlay">
         <button
@@ -154,7 +228,7 @@ export const SharePhotoTile = memo(function SharePhotoTile({
           </svg>
         </button>
 
-        {showDownloadCta && (
+        {showDownloadCta && !selectMode && (
           <a
             href={`/s/${encodeURIComponent(slug)}/download/${encodeURIComponent(photo.id)}?quality=${preferredQuality}`}
             download
@@ -184,6 +258,7 @@ export interface ShareGalleryProps {
   initialPage: PhotoPage;
   initialFavoriteIds?: string[];
   brandTitle?: string;
+  brandLogo?: string | null;
 }
 
 export const FILTER_LABELS: Record<PhotoFilter, string> = {
@@ -225,6 +300,7 @@ export function ShareGallery({
   initialPage,
   initialFavoriteIds = [],
   brandTitle,
+  brandLogo = null,
 }: ShareGalleryProps) {
   const [filter, setFilter] = useState<PhotoFilter>("all");
   const [sort, setSort] = useState<PhotoSort>("manual");
@@ -237,12 +313,20 @@ export function ShareGallery({
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloadScope, setDownloadScope] = useState<ShareDownloadDialogScope>("all");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [batchFavoriting, setBatchFavoriting] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const filterRequestRef = useRef(0);
 
-  const { favoriteIds, favoriteList, toggleFavorite, error: favoriteError } =
+  const columnCount = useMasonryColumnCount();
+  const { favoriteIds, favoriteList, toggleFavorite, favoriteMany, error: favoriteError } =
     useShareFavorites(slug, policy.mode, initialFavoriteIds);
 
   const preferredQuality: DownloadQuality = resolvePreferredQuality(policy.allowedQualities);
+  const resolvedBrandTitle = brandTitle?.trim() || album.branding?.title?.trim() || "Potokuadrat";
+  const resolvedBrandLogo = brandLogo ?? album.branding?.logo ?? null;
 
   const visiblePhotos = useMemo(() => {
     if (filter === "favorites") {
@@ -250,6 +334,11 @@ export function ShareGallery({
     }
     return photos;
   }, [favoriteIds, filter, photos]);
+
+  const masonryColumns = useMemo(
+    () => distributeMasonryColumns(visiblePhotos, columnCount, resolvePhotoAspectRatio),
+    [columnCount, visiblePhotos],
+  );
 
   // Once every album page is cached, the local favorite count is exact. Before that,
   // public/password shares may only have the local set, which #51 allows as a total.
@@ -403,6 +492,7 @@ export function ShareGallery({
   const handleFilterChange = useCallback(
     async (nextFilter: PhotoFilter) => {
       setFilter(nextFilter);
+      setMobileMenuOpen(false);
       await loadSelection(nextFilter, sort, false);
     },
     [loadSelection, sort],
@@ -473,6 +563,52 @@ export function ShareGallery({
     [handleToggleFavorite],
   );
 
+  const handleToggleSelectMode = useCallback(() => {
+    setSelectMode((prev) => {
+      if (prev) {
+        setSelectedIds(new Set());
+      }
+      return !prev;
+    });
+    setMobileMenuOpen(false);
+  }, []);
+
+  const handleTogglePhotoSelect = useCallback((photoId: string) => {
+    setSelectedIds((prev) => toggleSelectedId(prev, photoId));
+  }, []);
+
+  const handleSelectAllVisible = useCallback(() => {
+    setSelectedIds((prev) => selectAllVisibleIds(prev, visiblePhotos));
+  }, [visiblePhotos]);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+  }, []);
+
+  const selectedList = useMemo(() => Array.from(selectedIds), [selectedIds]);
+  const unfavoritedSelectedIds = useMemo(
+    () => getUnfavoritedSelectedIds(selectedIds, favoriteIds),
+    [favoriteIds, selectedIds],
+  );
+
+  const handleFavoriteSelected = useCallback(async () => {
+    if (unfavoritedSelectedIds.length === 0 || batchFavoriting) {
+      return;
+    }
+    setBatchFavoriting(true);
+    try {
+      await favoriteMany(unfavoritedSelectedIds);
+    } finally {
+      setBatchFavoriting(false);
+    }
+  }, [batchFavoriting, favoriteMany, unfavoritedSelectedIds]);
+
+  const handleOpenDownloadDialog = useCallback((scope: ShareDownloadDialogScope) => {
+    setDownloadScope(scope);
+    setDownloadOpen(true);
+    setMobileMenuOpen(false);
+  }, []);
+
   const expiryLabel = formatExpiry(policy.expiresAt);
   const showDownloadCta = policy.allowDownload && policy.allowedQualities.length > 0;
   const activeError = fetchError ?? favoriteError;
@@ -495,6 +631,32 @@ export function ShareGallery({
     return map;
   }, [allPhotos, initialPage.photos, photos]);
 
+  const batchSizeEstimate = useMemo(
+    () =>
+      estimateSelectionBytes({
+        scope: "selected",
+        totalCount: album.photoCount,
+        totalBytes: album.totalBytes,
+        favoriteIds: favoriteList,
+        selectedPhotoIds: selectedList,
+        photoBytesById,
+      }),
+    [album.photoCount, album.totalBytes, favoriteList, photoBytesById, selectedList],
+  );
+
+  const batchLimitStatus = useMemo(
+    () =>
+      evaluateArchiveLimit({
+        selectedCount: selectedList.length,
+        originalBytes: batchSizeEstimate.originalBytes,
+        estimatedBytes:
+          preferredQuality === "web"
+            ? batchSizeEstimate.webBytes
+            : batchSizeEstimate.originalBytes,
+      }),
+    [batchSizeEstimate, preferredQuality, selectedList.length],
+  );
+
   const filterCounts: Record<PhotoFilter, number> = {
     all: album.photoCount,
     favorites: favoriteCount,
@@ -504,94 +666,244 @@ export function ShareGallery({
 
   return (
     <section
-      className={`share-folio-shell ${showDownloadCta ? "has-mobile-bar" : ""}`.trim()}
+      className={`share-c2-shell ${showDownloadCta ? "has-mobile-bar" : ""}`.trim()}
       aria-labelledby="album-heading"
     >
-      <aside className="share-spine" aria-label="Album folio">
-        <div className="share-spine-top">
-          <div className="share-spine-identity">
-            {(album.photographerName || brandTitle) && (
-              <p className="share-spine-kicker">
-                {album.photographerName ?? brandTitle}
-              </p>
-            )}
-            <h1 id="album-heading" className="share-spine-title">
-              {album.title}
-            </h1>
-            <p className="share-spine-meta tabular-nums">
-              <span>{album.photoCount} photos</span>
-              <span aria-hidden="true">·</span>
-              <span>{totalSizeLabel}</span>
-            </p>
-            {expiryLabel && (
-              <p className="share-spine-expiry">Available until {expiryLabel}</p>
-            )}
-            {album.branding?.welcomeMessage && (
-              <p className="share-spine-note">{album.branding.welcomeMessage}</p>
-            )}
-          </div>
+      <header className="share-topbar">
+        <div className="share-topbar-inner">
+          <div className="share-topbar-left">
+            <div className="share-topbar-brand-row">
+              <BrandMark title={resolvedBrandTitle} logo={resolvedBrandLogo} />
+              <div className="share-topbar-title-group">
+                <span className="share-topbar-org">{resolvedBrandTitle}</span>
+                <h1 id="album-heading" className="share-topbar-title">
+                  {album.title}
+                </h1>
+              </div>
 
-          <nav className="share-spine-nav" aria-label="Folio destinations">
-            <button
-              type="button"
-              aria-current={activeDestination === "photos" ? "page" : undefined}
-              onClick={() => void handleFilterChange("all")}
-              className={`share-dest ${activeDestination === "photos" ? "is-active" : ""}`.trim()}
-            >
-              <span className="share-dest-label">
-                <span className="share-dest-marker" aria-hidden="true" />
-                <span>Photos</span>
-              </span>
-              <span className="share-dest-count tabular-nums">{album.photoCount}</span>
-            </button>
-
-            <button
-              type="button"
-              aria-current={activeDestination === "favorites" ? "page" : undefined}
-              onClick={() => void handleFilterChange("favorites")}
-              className={`share-dest ${activeDestination === "favorites" ? "is-active" : ""}`.trim()}
-            >
-              <span className="share-dest-label">
-                <span className="share-dest-marker" aria-hidden="true" />
-                <span>Favorites</span>
-              </span>
-              <span className="share-dest-count tabular-nums">{favoriteCount}</span>
-            </button>
-
-            {showDownloadCta && (
               <button
                 type="button"
-                aria-current={activeDestination === "downloads" ? "page" : undefined}
-                onClick={() => setDownloadOpen(true)}
-                disabled={album.photoCount === 0}
-                className={`share-dest ${activeDestination === "downloads" ? "is-active" : ""}`.trim()}
+                className="share-topbar-menu-btn"
+                aria-label="Gallery menu"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="share-mobile-drawer"
+                onClick={() => setMobileMenuOpen((open) => !open)}
               >
-                <span className="share-dest-label">
-                  <span className="share-dest-marker" aria-hidden="true" />
-                  <span>Downloads</span>
-                </span>
-                <span className="share-dest-count tabular-nums">{totalSizeLabel}</span>
+                <svg viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  {mobileMenuOpen ? (
+                    <path
+                      d="M4.5 4.5 13.5 13.5M13.5 4.5l-9 9"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    />
+                  ) : (
+                    <path
+                      d="M2.5 4.5h13M2.5 9h13M2.5 13.5h13"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    />
+                  )}
+                </svg>
               </button>
+            </div>
+
+            <span className="share-topbar-divider" aria-hidden="true" />
+
+            <div className="share-topbar-meta">
+              {album.photographerName && (
+                <span className="share-topbar-photographer">{album.photographerName}</span>
+              )}
+              <span className="share-topbar-stats tabular-nums">
+                <span>{album.photoCount} photos</span>
+                <span aria-hidden="true">·</span>
+                <span>{totalSizeLabel}</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="share-topbar-right">
+            <nav className="share-topbar-nav" aria-label="Folio destinations">
+              <button
+                type="button"
+                aria-current={activeDestination === "photos" ? "page" : undefined}
+                onClick={() => void handleFilterChange("all")}
+                className={`share-topbar-dest ${activeDestination === "photos" ? "is-active" : ""}`.trim()}
+              >
+                <span className="share-topbar-marker" aria-hidden="true" />
+                <span>Photos</span>
+                <span className="share-topbar-dest-count tabular-nums">{album.photoCount}</span>
+              </button>
+
+              <button
+                type="button"
+                aria-current={activeDestination === "favorites" ? "page" : undefined}
+                onClick={() => void handleFilterChange("favorites")}
+                className={`share-topbar-dest ${activeDestination === "favorites" ? "is-active" : ""}`.trim()}
+              >
+                <span className="share-topbar-marker" aria-hidden="true" />
+                <span>Favorites</span>
+                <span className="share-topbar-dest-count tabular-nums">{favoriteCount}</span>
+              </button>
+
+              {showDownloadCta && (
+                <button
+                  type="button"
+                  aria-current={activeDestination === "downloads" ? "page" : undefined}
+                  onClick={() => handleOpenDownloadDialog("all")}
+                  disabled={album.photoCount === 0}
+                  className={`share-topbar-dest ${activeDestination === "downloads" ? "is-active" : ""}`.trim()}
+                >
+                  <span className="share-topbar-marker" aria-hidden="true" />
+                  <span>Downloads</span>
+                </button>
+              )}
+            </nav>
+
+            {showDownloadCta && (
+              <Button
+                variant="primary"
+                size="sm"
+                className="share-topbar-download"
+                onClick={() => handleOpenDownloadDialog("all")}
+                disabled={album.photoCount === 0}
+              >
+                <span>Download all</span>
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  className="share-topbar-arrow"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3.25 8h9.5m0 0-3.5-3.5M12.75 8l-3.5 3.5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </Button>
             )}
-          </nav>
+          </div>
         </div>
 
-        {showDownloadCta && (
-          <div className="share-spine-foot">
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => setDownloadOpen(true)}
-              disabled={album.photoCount === 0}
-            >
-              Download all →
-            </Button>
+        {mobileMenuOpen && (
+          <div id="share-mobile-drawer" className="share-mobile-drawer">
+            <nav className="share-mobile-drawer-nav" aria-label="Mobile folio destinations">
+              <button
+                type="button"
+                aria-current={activeDestination === "photos" ? "page" : undefined}
+                onClick={() => void handleFilterChange("all")}
+                className={`share-topbar-dest ${activeDestination === "photos" ? "is-active" : ""}`.trim()}
+              >
+                <span className="share-topbar-marker" aria-hidden="true" />
+                <span>Photos</span>
+                <span className="share-topbar-dest-count tabular-nums">{album.photoCount}</span>
+              </button>
+
+              <button
+                type="button"
+                aria-current={activeDestination === "favorites" ? "page" : undefined}
+                onClick={() => void handleFilterChange("favorites")}
+                className={`share-topbar-dest ${activeDestination === "favorites" ? "is-active" : ""}`.trim()}
+              >
+                <span className="share-topbar-marker" aria-hidden="true" />
+                <span>Favorites</span>
+                <span className="share-topbar-dest-count tabular-nums">{favoriteCount}</span>
+              </button>
+
+              {showDownloadCta && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenDownloadDialog("all")}
+                  disabled={album.photoCount === 0}
+                  className="share-topbar-dest"
+                >
+                  <span className="share-topbar-marker" aria-hidden="true" />
+                  <span>Downloads</span>
+                </button>
+              )}
+            </nav>
+
+            <div className="share-mobile-drawer-controls">
+              <button
+                type="button"
+                aria-pressed={selectMode}
+                onClick={handleToggleSelectMode}
+                className={`share-select-toggle ${selectMode ? "is-active" : ""}`.trim()}
+              >
+                <span>{selectMode ? "Done selecting" : "Select"}</span>
+              </button>
+
+              <div className="share-sort-select">
+                <Select
+                  aria-label="Sort photographs (mobile)"
+                  value={sort}
+                  disabled={loadingFilter}
+                  onChange={(event) => void handleSortChange(event.target.value as PhotoSort)}
+                  options={(Object.keys(SORT_LABELS) as PhotoSort[]).map((key) => ({
+                    value: key,
+                    label: SORT_LABELS[key],
+                  }))}
+                />
+              </div>
+            </div>
           </div>
         )}
-      </aside>
+      </header>
 
-      <div className="share-folio-main">
-        <div className="share-toolbar" role="region" aria-label="Gallery filters">
+      <div className="share-c2-page">
+        <div className="share-gallery-header">
+          <div className="share-gallery-heading-group">
+            <p className="share-gallery-eyebrow">SHARED GALLERY</p>
+            <h2 className="share-gallery-heading">Photos</h2>
+            <p className="share-gallery-summary tabular-nums">
+              {album.photoCount} photos · {album.orientationCounts.landscape} landscape ·{" "}
+              {album.orientationCounts.portrait} portrait
+              {expiryLabel ? ` · Available until ${expiryLabel}` : ""}
+            </p>
+            {album.branding?.welcomeMessage && (
+              <p className="share-gallery-welcome">{album.branding.welcomeMessage}</p>
+            )}
+          </div>
+
+          <div className="share-gallery-actions">
+            <button
+              type="button"
+              aria-pressed={selectMode}
+              onClick={handleToggleSelectMode}
+              className={`share-select-toggle ${selectMode ? "is-active" : ""}`.trim()}
+            >
+              <span>Select</span>
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M3 8.5 6.25 11.75 13 4.75"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            <div className="share-sort-select">
+              <Select
+                aria-label="Sort photographs"
+                value={sort}
+                disabled={loadingFilter}
+                onChange={(event) => void handleSortChange(event.target.value as PhotoSort)}
+                options={(Object.keys(SORT_LABELS) as PhotoSort[]).map((key) => ({
+                  value: key,
+                  label: SORT_LABELS[key],
+                }))}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="share-toolbar share-c2-toolbar" role="region" aria-label="Gallery filters">
           <div className="share-filter-row" role="tablist" aria-label="Filter photographs">
             {(Object.keys(FILTER_LABELS) as PhotoFilter[]).map((key) => {
               const isActive = filter === key;
@@ -613,25 +925,92 @@ export function ShareGallery({
             })}
           </div>
 
-          <div className="share-toolbar-end">
-            <div className="share-sort-select">
-              <Select
-                aria-label="Sort photographs"
-                value={sort}
-                disabled={loadingFilter}
-                onChange={(event) => void handleSortChange(event.target.value as PhotoSort)}
-                options={(Object.keys(SORT_LABELS) as PhotoSort[]).map((key) => ({
-                  value: key,
-                  label: SORT_LABELS[key],
-                }))}
-              />
+          <p className="share-toolbar-count tabular-nums">
+            Showing {visiblePhotos.length} of {displayedTotal}
+          </p>
+        </div>
+
+        {selectMode && (
+          <div
+            className="share-batch-bar"
+            role="region"
+            aria-label="Batch selection actions"
+            data-testid="share-batch-bar"
+          >
+            <div className="share-batch-status tabular-nums">
+              <span className="share-batch-count">
+                {selectedList.length} {selectedList.length === 1 ? "photo" : "photos"} selected
+              </span>
+              {selectedList.length > 0 && batchSizeEstimate.originalBytes > 0 && (
+                <span>
+                  ({batchSizeEstimate.isOriginalApproximate ? "~" : ""}
+                  {formatShareBytes(batchSizeEstimate.originalBytes)})
+                </span>
+              )}
+              {batchLimitStatus.blocked && (
+                <span className="share-batch-limit-note">
+                  Exceeds single-ZIP cap (500 photos / 2 GB)
+                </span>
+              )}
             </div>
 
-            <p className="share-toolbar-count tabular-nums">
-              Showing {visiblePhotos.length} of {displayedTotal}
-            </p>
+            <div className="share-batch-actions">
+              <button
+                type="button"
+                onClick={handleSelectAllVisible}
+                disabled={visiblePhotos.length === 0}
+                className="share-batch-btn"
+              >
+                Select visible ({visiblePhotos.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleFavoriteSelected()}
+                disabled={
+                  selectedList.length === 0 ||
+                  unfavoritedSelectedIds.length === 0 ||
+                  batchFavoriting
+                }
+                className="share-batch-btn"
+              >
+                {batchFavoriting
+                  ? "Saving favorites…"
+                  : unfavoritedSelectedIds.length > 0
+                    ? `Favorite selected (${unfavoritedSelectedIds.length})`
+                    : "Favorite selected"}
+              </button>
+
+              {showDownloadCta && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenDownloadDialog("selected")}
+                  disabled={selectedList.length === 0}
+                  className="share-batch-btn share-batch-btn-primary"
+                >
+                  Download selected ZIP
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleClearSelection}
+                disabled={selectedList.length === 0}
+                className="share-batch-btn"
+              >
+                Clear selection
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleSelectMode}
+                className="share-batch-btn"
+              >
+                Done
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {activeError && (
           <Alert tone="danger" title="Something went wrong">
@@ -639,78 +1018,122 @@ export function ShareGallery({
           </Alert>
         )}
 
-      {loadingFilter ? (
-        <ShareGridSkeleton label="Loading photographs" />
-      ) : visiblePhotos.length === 0 ? (
-        <EmptyState
-          title={
-            filter === "favorites"
-              ? "No favorite photos yet"
-              : "No photographs match this filter"
-          }
-          description={
-            filter === "favorites"
-              ? "Tap the heart button on any photograph to build your favorites selection."
-              : "Try switching back to All photographs to view the full folio."
-          }
-          action={
-            filter !== "all" ? (
-              <Button variant="secondary" onClick={() => void handleFilterChange("all")}>
-                Show all photos
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <>
-          <div className="share-grid">
-            {visiblePhotos.map((photo, index) => (
-              <SharePhotoTile
-                key={photo.id}
-                slug={slug}
-                photo={photo}
-                index={index}
-                isFavorite={favoriteIds.has(photo.id)}
-                stripMetadata={policy.stripMetadata}
-                showDownloadCta={showDownloadCta}
-                preferredQuality={preferredQuality}
-                onOpen={setLightboxIndex}
-                onToggleFavorite={handleFavoriteClick}
-              />
-            ))}
-          </div>
-
-          {nextCursor && (
-            <div className="share-load-more">
-              <Button
-                variant="secondary"
-                loading={loadingMore}
-                onClick={() => void handleLoadMore()}
-              >
-                Load more photos
-              </Button>
+        {loadingFilter ? (
+          <ShareGridSkeleton label="Loading photographs" />
+        ) : visiblePhotos.length === 0 ? (
+          <EmptyState
+            title={
+              filter === "favorites"
+                ? "No favorite photos yet"
+                : "No photographs match this filter"
+            }
+            description={
+              filter === "favorites"
+                ? "Tap the heart button on any photograph to build your favorites selection."
+                : "Try switching back to All photographs to view the full folio."
+            }
+            action={
+              filter !== "all" ? (
+                <Button variant="secondary" onClick={() => void handleFilterChange("all")}>
+                  Show all photos
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <div
+              className="share-grid share-masonry"
+              style={{ "--masonry-cols": columnCount } as CSSProperties}
+              data-masonry-columns={columnCount}
+            >
+              {masonryColumns.map((column, colIndex) => (
+                <div key={colIndex} className="share-masonry-col">
+                  {column.map(({ item: photo, index }) => (
+                    <SharePhotoTile
+                      key={photo.id}
+                      slug={slug}
+                      photo={photo}
+                      index={index}
+                      isFavorite={favoriteIds.has(photo.id)}
+                      selectMode={selectMode}
+                      isSelected={selectedIds.has(photo.id)}
+                      stripMetadata={policy.stripMetadata}
+                      showDownloadCta={showDownloadCta}
+                      preferredQuality={preferredQuality}
+                      onOpen={setLightboxIndex}
+                      onToggleFavorite={handleFavoriteClick}
+                      onToggleSelect={handleTogglePhotoSelect}
+                    />
+                  ))}
+                </div>
+              ))}
             </div>
-          )}
-        </>
-      )}
 
+            {nextCursor && (
+              <div className="share-load-more">
+                <Button
+                  variant="secondary"
+                  loading={loadingMore}
+                  onClick={() => void handleLoadMore()}
+                >
+                  Load more photos
+                </Button>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
-      {showDownloadCta && (
-        <div className="share-mobile-bar">
-          <span className="share-mobile-bar-meta tabular-nums">
-            {album.photoCount} photos · {totalSizeLabel}
+      <div className="share-mobile-bar share-c3-mobile-bar" role="region" aria-label="Mobile actions">
+        <button
+          type="button"
+          onClick={() => void handleFilterChange(filter === "favorites" ? "all" : "favorites")}
+          aria-pressed={filter === "favorites"}
+          className={`share-mobile-fav-btn tabular-nums ${filter === "favorites" ? "is-active" : ""}`.trim()}
+        >
+          <svg
+            viewBox="0 0 20 20"
+            fill={favoriteCount > 0 ? "currentColor" : "none"}
+            aria-hidden="true"
+          >
+            <path
+              d="M10 17.25s-6.5-4.1-6.5-9.05A3.7 3.7 0 0 1 7.2 4.5c1.25 0 2.25.63 2.8 1.56A3.4 3.4 0 0 1 12.8 4.5a3.7 3.7 0 0 1 3.7 3.7c0 4.95-6.5 9.05-6.5 9.05Z"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>
+            {favoriteCount} {favoriteCount === 1 ? "favorite" : "favorites"}
           </span>
+        </button>
+
+        {showDownloadCta && (
           <Button
             variant="primary"
             size="sm"
-            onClick={() => setDownloadOpen(true)}
+            className="share-mobile-dl-btn"
+            onClick={() =>
+              handleOpenDownloadDialog(
+                selectMode && selectedList.length > 0 ? "selected" : "all",
+              )
+            }
             disabled={album.photoCount === 0}
           >
-            Download
+            <span>Download</span>
+            <svg viewBox="0 0 16 16" fill="none" className="share-topbar-arrow" aria-hidden="true">
+              <path
+                d="M8 2.75v7.5m0 0L5 7.25M8 10.25l3-3M3.25 12.75h9.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </Button>
-        </div>
-      )}
+        )}
+      </div>
 
       {lightboxIndex !== null && (
         <ShareLightbox
@@ -729,6 +1152,7 @@ export function ShareGallery({
 
       {showDownloadCta && downloadOpen && (
         <ShareDownloadDialog
+          key={`${downloadScope}:${selectedList.length}`}
           open={downloadOpen}
           onClose={() => setDownloadOpen(false)}
           slug={slug}
@@ -737,6 +1161,8 @@ export function ShareGallery({
           totalCount={album.photoCount}
           totalBytes={album.totalBytes}
           favoriteIds={favoriteList}
+          selectedPhotoIds={selectedList}
+          initialScope={downloadScope}
           photoBytesById={photoBytesById}
         />
       )}

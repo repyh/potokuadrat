@@ -11,7 +11,6 @@ import type {
   GalleryState,
   SharePolicy,
 } from "@/contracts/share";
-import { BrandMark } from "@/components/brand-mark";
 import { ShareAccessGate } from "@/features/share/share-access-gate";
 import { ShareGallery } from "@/features/share/share-gallery";
 import { ShareGateChrome } from "@/features/share/share-gate-chrome";
@@ -208,35 +207,19 @@ export default async function SharePage({ params, searchParams }: PageProps) {
   }
 
   return (
-    <main className="folio-frame" style={brandStyle}>
-      <header className="site-navbar">
-        <div className="navbar-inner">
-          <div className="navbar-brand" aria-label={brandTitle}>
-            <BrandMark title={brandTitle} logo={brandLogo} />
-            <span>{brandTitle}</span>
-          </div>
-
-          {photographerName && (
-            <div className="navbar-actions">
-              <span className="navbar-user">{photographerName}</span>
-            </div>
-          )}
-        </div>
-      </header>
-
-      <div className="folio-page">
-        <ShareGallery
-          slug={slug}
-          album={state.album}
-          policy={state.policy}
-          initialPage={initialPage}
-          initialFavoriteIds={initialFavoriteIds}
-          brandTitle={brandTitle}
-        />
-      </div>
+    <main className="folio-frame share-c2-frame" style={brandStyle}>
+      <ShareGallery
+        slug={slug}
+        album={state.album}
+        policy={state.policy}
+        initialPage={initialPage}
+        initialFavoriteIds={initialFavoriteIds}
+        brandTitle={brandTitle}
+        brandLogo={brandLogo}
+      />
 
       {footerEnabled && (
-        <footer className="share-folio-footer">
+        <footer className="share-folio-footer share-c2-footer">
           <span>{brandTitle}</span>
           <span>
             {photographerName ? `Delivered by ${photographerName} · ` : ""}
