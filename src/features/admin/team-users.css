@@ -1,0 +1,551 @@
+/* ---------------------------------------------------------------------------
+   Users & roles management (O15) and Invite user modal (O12) styles.
+   Isolated from src/app/globals.css to avoid cross-worker merge conflicts.
+   --------------------------------------------------------------------------- */
+
+.team-settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.team-settings-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.team-settings-nav-link:hover {
+  color: var(--ink);
+}
+
+.team-settings-nav-link.is-active {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+  background: color-mix(in srgb, var(--ground) 45%, var(--paper));
+}
+
+.team-header-lede {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--quiet);
+  line-height: 1.45;
+}
+
+/* Members table */
+.team-members-section {
+  display: grid;
+  gap: 12px;
+}
+
+.team-user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.team-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ground) 65%, var(--paper));
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.team-avatar.is-disabled {
+  opacity: 0.55;
+}
+
+.team-user-identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.team-user-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.team-user-name {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.team-user-name.is-disabled {
+  color: var(--quiet);
+}
+
+.team-you-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ground) 50%, var(--paper));
+  color: var(--quiet);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.team-user-email {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-role-cell {
+  min-width: 126px;
+}
+
+.team-role-select {
+  min-width: 112px;
+  max-width: 136px;
+}
+
+.team-role-select .ui-select-control {
+  min-height: 34px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.team-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.team-status-pill.is-active {
+  border-color: color-mix(in srgb, var(--ink) 35%, transparent);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ground) 38%, var(--paper));
+}
+
+.team-status-pill.is-disabled {
+  border-color: var(--line);
+  color: var(--quiet);
+  background: transparent;
+}
+
+.team-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--quiet);
+}
+
+.team-status-pill.is-active .team-status-dot {
+  background: var(--ink);
+}
+
+.team-last-active {
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.team-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.team-remove-btn {
+  color: #8b2626;
+}
+
+.team-remove-btn:hover:not(:disabled) {
+  color: #6b1a1a;
+  background: color-mix(in srgb, #9e2a2b 10%, var(--paper));
+}
+
+/* Pending invitations panel */
+.team-invitations-panel {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.team-invitations-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ground) 34%, var(--paper));
+}
+
+.team-invitations-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-invitations-heading {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.team-invitations-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-invitations-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team-invitation-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.team-invitation-row:last-child {
+  border-bottom: 0;
+}
+
+.team-invitation-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.team-invitation-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex: 0 0 auto;
+  color: var(--quiet);
+}
+
+.team-invitation-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.team-invitation-email-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-invitation-email {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.team-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--quiet);
+  background: var(--paper);
+}
+
+.team-role-badge.is-admin {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.team-invitation-meta {
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.team-invitation-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-invitations-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.team-invitations-empty p {
+  margin: 0;
+}
+
+/* Issued invite link box (used inside InviteUserDialog & resend banner) */
+.team-issued-box {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.team-invite-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.team-invite-link-input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.team-invite-link-input .ui-input-control {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+/* Invite user modal (O12) */
+.team-dialog-form {
+  display: grid;
+  gap: 16px;
+}
+
+.team-role-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.team-role-legend {
+  padding: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.team-role-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.team-role-card {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.team-role-card:hover {
+  border-color: var(--ink);
+}
+
+.team-role-card.is-selected {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.team-role-card:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.team-role-card-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.team-role-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.team-role-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.team-role-card-indicator {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+
+.team-role-card.is-selected .team-role-card-indicator {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.team-role-card-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--quiet);
+}
+
+.team-role-card.is-selected .team-role-card-desc {
+  color: color-mix(in srgb, var(--paper) 80%, transparent);
+}
+
+.team-invite-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ground) 55%, var(--paper));
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.team-invite-note-icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  flex: 0 0 auto;
+  color: var(--ink);
+}
+
+.team-invite-note p {
+  margin: 0;
+}
+
+.team-confirm-subject {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ground) 35%, var(--paper));
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.team-confirm-subject span {
+  display: block;
+  margin-top: 2px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.team-password-toggle {
+  border: 0;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.team-password-toggle:hover {
+  color: var(--ink);
+}
+
+.team-dialog-footer-spread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.team-dialog-footer-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .team-role-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .team-invitation-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
