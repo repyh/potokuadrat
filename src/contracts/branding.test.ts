@@ -4,11 +4,15 @@ import {
   ACCENT_PRESETS,
   BRAND_INK_HEX,
   BRAND_PAPER_HEX,
+  HEX_COLOR_PATTERN,
   LOCAL_BRANDING_LOGO_PATTERN,
   LOCAL_BRANDING_LOGO_PREFIX,
   MIN_ACCENT_CONTRAST,
   checkAccentContrast,
+  contrastRatio,
+  deriveBrandPalette,
   isLocalBrandingLogoPath,
+  toBrandCssVars,
 } from "./branding";
 
 describe("ACCENT_PRESETS", () => {
@@ -119,5 +123,82 @@ describe("isLocalBrandingLogoPath", () => {
     ]) {
       expect(isLocalBrandingLogoPath(value), value).toBe(false);
     }
+  });
+});
+
+describe("deriveBrandPalette", () => {
+  it("derives valid, legible OKLCH palettes for all ten ACCENT_PRESETS", () => {
+    for (const preset of ACCENT_PRESETS) {
+      const palette = deriveBrandPalette(preset.hex);
+      expect(palette, preset.label).not.toBeNull();
+      if (!palette) continue;
+
+      for (const value of Object.values(palette)) {
+        expect(value, preset.label).toMatch(HEX_COLOR_PATTERN);
+      }
+
+      expect(palette.surface).toBe(palette.paper);
+      expect(palette.rule).toBe(palette.line);
+      expect(palette.success).toBe(palette.ink);
+      expect(palette.successSurface).toBe(palette.ground);
+
+      // Ink on paper reaches AAA (>= 7:1); quiet on paper & ground passes AA (>= 4.5:1)
+      expect(contrastRatio(palette.ink, palette.paper), `${preset.label} ink/paper`).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(palette.quiet, palette.paper), `${preset.label} quiet/paper`).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+      expect(contrastRatio(palette.quiet, palette.ground), `${preset.label} quiet/ground`).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+      expect(contrastRatio(palette.accent, palette.accentInk), `${preset.label} cta`).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+    }
+  });
+
+  it("shifts core ink away from green when non-green accents (e.g. Azure or Coral) are chosen", () => {
+    const azure = deriveBrandPalette("#2e6bc4");
+    const coral = deriveBrandPalette("#c43e34");
+    const lime = deriveBrandPalette("#d9ef63");
+
+    expect(azure).not.toBeNull();
+    expect(coral).not.toBeNull();
+    expect(lime).not.toBeNull();
+    expect(azure?.ink).not.toBe(BRAND_INK_HEX);
+    expect(coral?.ink).not.toBe(BRAND_INK_HEX);
+    expect(lime?.ink).not.toBe(BRAND_INK_HEX);
+    expect(azure?.ground).not.toBe(coral?.ground);
+
+    // Dark accents pick light paper CTA text; light accents pick dark ink CTA text
+    expect(azure?.accentInk).toBe(azure?.paper);
+    expect(coral?.accentInk).toBe(coral?.paper);
+    expect(lime?.accentInk).toBe(lime?.ink);
+  });
+
+  it("adds a subtle hairline border for Paper preset (#f1f1ea) and keeps grayscale accents neutral", () => {
+    const paperPreset = deriveBrandPalette("#f1f1ea");
+    expect(paperPreset?.accentBorder).toBe(paperPreset?.line);
+
+    const gray = deriveBrandPalette("#555555");
+    expect(gray).not.toBeNull();
+    expect(contrastRatio(gray!.ink, gray!.paper)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("returns null for malformed hex strings", () => {
+    for (const bad of ["", "#fff", "blue", "#12345z"]) {
+      expect(deriveBrandPalette(bad)).toBeNull();
+    }
+  });
+});
+
+describe("toBrandCssVars", () => {
+  it("maps derived tokens to --brand-* CSS custom properties", () => {
+    const vars = toBrandCssVars("#6F47BC");
+    expect(vars).toBeDefined();
+    expect(vars?.["--brand-accent"]).toBe("#6f47bc");
+    expect(vars?.["--brand-ink"]).toMatch(HEX_COLOR_PATTERN);
+    expect(vars?.["--brand-ground"]).toMatch(HEX_COLOR_PATTERN);
+    expect(vars?.["--brand-surface"]).toMatch(HEX_COLOR_PATTERN);
+    expect(vars?.["--brand-accent-ink"]).toBe(vars?.["--brand-surface"]);
+  });
+
+  it("returns undefined when accent is null, undefined, or invalid", () => {
+    expect(toBrandCssVars(null)).toBeUndefined();
+    expect(toBrandCssVars(undefined)).toBeUndefined();
+    expect(toBrandCssVars("not-a-hex")).toBeUndefined();
   });
 });
