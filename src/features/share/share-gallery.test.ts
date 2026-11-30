@@ -12,6 +12,7 @@ import {
   buildShareThumbUrl,
   formatExpiry,
   formatShareBytes,
+  isShareThumbUnavailable,
   resolvePreferredQuality,
   resolveShareThumbMode,
 } from "./share-gallery";
@@ -199,5 +200,82 @@ describe("formatShareBytes", () => {
     expect(formatShareBytes(1024)).toBe("1.0 KB");
     expect(formatShareBytes(24 * 1024 * 1024)).toBe("24.0 MB");
     expect(formatShareBytes(1.5 * 1024 * 1024 * 1024)).toBe("1.50 GB");
+  });
+});
+
+describe("failed thumbnail fallback", () => {
+  it("flags failed, missing, and runtime image error states as unavailable", () => {
+    expect(isShareThumbUnavailable("ready", false)).toBe(false);
+    expect(isShareThumbUnavailable("pending", false)).toBe(false);
+    expect(isShareThumbUnavailable("ready", true)).toBe(true);
+    expect(isShareThumbUnavailable("pending", true)).toBe(true);
+    expect(isShareThumbUnavailable("failed", false)).toBe(true);
+    expect(isShareThumbUnavailable("missing", false)).toBe(true);
+  });
+
+  it("renders a clean placeholder instead of an img when thumbStatus is failed or missing", () => {
+    const readyPhoto: Photo = {
+      id: "photo-ready",
+      name: "Ceremony.jpg",
+      width: 1600,
+      height: 1200,
+      bytes: 2048,
+      takenAt: null,
+      orientation: "landscape",
+      thumbStatus: "ready",
+      sortIndex: 0,
+    };
+    const failedPhoto: Photo = {
+      ...readyPhoto,
+      id: "photo-failed",
+      name: "Corrupt_Frame.jpg",
+      thumbStatus: "failed",
+      sortIndex: 1,
+    };
+    const missingPhoto: Photo = {
+      ...readyPhoto,
+      id: "photo-missing",
+      name: "Removed_From_Drive.jpg",
+      thumbStatus: "missing",
+      sortIndex: 2,
+    };
+
+    const album: GalleryAlbum = {
+      slug: "album-1",
+      title: "Wedding",
+      photoCount: 3,
+      totalBytes: 6144,
+      orientationCounts: { landscape: 3, portrait: 0 },
+      footerEnabled: true,
+      branding: null,
+      photographerName: "Studio",
+    };
+    const policy: SharePolicy = {
+      mode: "public",
+      allowDownload: true,
+      allowedQualities: ["original", "web"],
+      stripMetadata: true,
+      expiresAt: null,
+    };
+
+    const markup = renderToStaticMarkup(
+      createElement(ShareGallery, {
+        slug: "wedding",
+        album,
+        policy,
+        initialPage: { photos: [readyPhoto, failedPhoto, missingPhoto], nextCursor: null, total: 3 },
+      }),
+    );
+
+    // Only the ready photo renders an <img>; failed and missing photos render human fallbacks.
+    expect(markup).toContain("/s/wedding/thumb/photo-ready?w=400&amp;m=clean");
+    expect(markup).not.toContain("/s/wedding/thumb/photo-failed");
+    expect(markup).not.toContain("/s/wedding/thumb/photo-missing");
+    expect(markup).toContain("Preview unavailable");
+    expect(markup).toContain("Corrupt_Frame.jpg");
+    expect(markup).toContain("File unavailable");
+    expect(markup).toContain("Removed_From_Drive.jpg");
+    expect(markup).toContain('aria-label="Open Corrupt_Frame.jpg"');
+    expect(markup).toContain('aria-label="Open Removed_From_Drive.jpg"');
   });
 });

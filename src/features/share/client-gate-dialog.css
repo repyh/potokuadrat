@@ -1,0 +1,369 @@
+/* ---------------------------------------------------------------------------
+   Client Share Gate (C1), Client States (C6), Failed Thumbnail Fallback,
+   and Download Dialog (C5)
+   --------------------------------------------------------------------------- */
+
+.share-gate-shell {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.share-gate-bar {
+  width: 100%;
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom: 1px solid color-mix(in srgb, var(--paper) 14%, transparent);
+}
+
+.share-gate-bar-inner {
+  max-width: 1280px;
+  width: 100%;
+  min-height: 68px;
+  margin: 0 auto;
+  padding: 14px clamp(20px, 4vw, 32px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.share-gate-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.share-gate-brand .brand-stamp {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+}
+
+.share-gate-brand-name {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-gate-bar-label {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--paper) 70%, transparent);
+  white-space: nowrap;
+}
+
+.share-gate-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(32px, 6vw, 64px) clamp(16px, 4vw, 24px);
+}
+
+.share-gate-card {
+  width: 100%;
+  max-width: 460px;
+  padding: clamp(28px, 4vw, 40px);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.share-gate-state-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.share-gate-state-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--quiet);
+  flex: 0 0 auto;
+}
+
+.share-gate-eyebrow {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.share-gate-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(28px, 3.6vw, 34px);
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+}
+
+.share-gate-lede {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.share-gate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.share-gate-submit {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.share-gate-helper {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.share-gate-footer {
+  width: 100%;
+  padding: 0 clamp(20px, 4vw, 32px) 22px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--quiet);
+}
+
+/* ---------------------------------------------------------------------------
+   Failed Thumbnail Fallback (DESIGN.md)
+   --------------------------------------------------------------------------- */
+
+.share-tile-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 160px;
+  padding: 18px 14px;
+  background: var(--ground);
+  color: var(--quiet);
+  text-align: center;
+}
+
+.share-tile-fallback-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--quiet);
+  opacity: 0.85;
+  flex: 0 0 auto;
+}
+
+.share-tile-fallback-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.share-tile-fallback-name {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-tile-fallback-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--quiet);
+  max-width: 24ch;
+}
+
+/* ---------------------------------------------------------------------------
+   C5 Download Dialog
+   --------------------------------------------------------------------------- */
+
+.share-dl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.share-dl-legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.share-dl-quality-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-dl-quality-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.share-dl-quality-option:hover {
+  border-color: var(--ink);
+}
+
+.share-dl-quality-option.is-selected {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ground) 40%, var(--paper));
+}
+
+.share-dl-quality-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.share-dl-quality-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.share-dl-quality-hint {
+  font-size: 12px;
+  color: var(--quiet);
+  line-height: 1.35;
+}
+
+.share-dl-quality-size {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--quiet);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-dl-scope-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--line);
+}
+
+.share-dl-scope-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 12px;
+  background: var(--paper);
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.share-dl-scope-option + .share-dl-scope-option {
+  border-left: 1px solid var(--line);
+}
+
+.share-dl-scope-option:hover:not(.is-disabled):not(.is-selected) {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ground) 45%, var(--paper));
+}
+
+.share-dl-scope-option.is-selected {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.share-dl-scope-option.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.share-dl-sr-radio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.share-dl-scope-option:has(.share-dl-sr-radio:focus-visible) {
+  outline: 3px solid var(--brand-accent, var(--accent));
+  outline-offset: -3px;
+}
+
+.share-dl-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--ground);
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-dl-summary-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--quiet);
+}
+
+@media (max-width: 560px) {
+  .share-gate-bar-label {
+    display: none;
+  }
+
+  .share-dl-quality-option {
+    flex-wrap: wrap;
+  }
+}

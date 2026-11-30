@@ -65,16 +65,17 @@ async function expectPhotosRendered(page: Page): Promise<void> {
  * - The grid tile is `aria-label="Open <photo name>"`, so `Open folio` on the
  *   magic-link gate also matches /^Open /. Gate buttons are addressed by their
  *   exact label, and tiles are matched with /^Open .*\.jpe?g$/i to exclude them.
- * - The gate heading now names the album ("Open Seed Gallery", "Unlock Seed
- *   Gallery", "Seed Gallery has expired"), so the headings below follow the
- *   seeded title instead of the old generic gate copy.
+ * - The C1 gate heading uses the album title ("Seed Gallery") under a
+ *   "PRIVATE GALLERY" eyebrow for locked shares, "Seed Gallery has expired"
+ *   for expired links, and "This folio is not available" for HTTP 404
+ *   unavailable/unknown slugs.
  * - The lightbox <dialog> is labelled with the photo name; `aria-label="Photo
  *   preview"` exists only on the collapsed placeholder, which is never visible.
  */
 const GATE_HEADING = {
-  password: "Open Seed Gallery",
+  password: "Seed Gallery",
   expired: "Seed Gallery has expired",
-  magic: "Unlock Seed Gallery",
+  magic: "Seed Gallery",
   unavailable: "This folio is not available",
 } as const;
 
@@ -84,6 +85,7 @@ test.describe("public share", () => {
 
     // A public share has no gate: the gallery heading renders immediately.
     await expect(page.getByRole("heading", { name: "Seed Gallery" })).toBeVisible();
+    await expect(page.locator('a[href="/"]')).toHaveCount(0);
 
     const tiles = page.getByRole("button", { name: /^Open .*\.jpe?g$/i });
     await expect(tiles.first()).toBeVisible();
@@ -256,6 +258,8 @@ test.describe("password share", () => {
     await expect(
       page.getByRole("heading", { name: GATE_HEADING.password }),
     ).toBeVisible();
+    await expect(page.getByText("PRIVATE GALLERY", { exact: true })).toBeVisible();
+    await expect(page.locator('a[href="/"]')).toHaveCount(0);
     // No photo tile may render before the password is accepted.
     await expect(page.getByRole("button", { name: /^Open .*\.jpe?g$/i })).toHaveCount(0);
 
@@ -292,13 +296,16 @@ test.describe("share access states", () => {
 
     await expect(page.getByRole("heading", { name: GATE_HEADING.expired })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Open .*\.jpe?g$/i })).toHaveCount(0);
+    await expect(page.locator('a[href="/"]')).toHaveCount(0);
   });
 
   test("asks for an invitation token on a magic-link share", async ({ page }) => {
     await page.goto("/s/seed-magic");
 
     await expect(page.getByRole("heading", { name: GATE_HEADING.magic })).toBeVisible();
+    await expect(page.getByText("PRIVATE GALLERY", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Open .*\.jpe?g$/i })).toHaveCount(0);
+    await expect(page.locator('a[href="/"]')).toHaveCount(0);
   });
 
   test("redeems a magic-link token and reveals the gallery", async ({ page }) => {
@@ -317,22 +324,17 @@ test.describe("share access states", () => {
     });
   });
 
-  test("renders the unavailable gate for a slug that does not exist", async ({ page }) => {
-    await page.goto("/s/this-slug-does-not-exist");
+  test("returns HTTP 404 and renders the unavailable state for a slug that does not exist", async ({
+    page,
+  }) => {
+    const response = await page.goto("/s/this-slug-does-not-exist");
 
+    expect(response?.status()).toBe(404);
     await expect(
       page.getByRole("heading", { name: GATE_HEADING.unavailable }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /^Open .*\.jpe?g$/i })).toHaveCount(0);
-
-    // KNOWN INCONSISTENCY, deliberately not asserted as correct here:
-    // src/server/shares/access.ts exports statusForAccess(), which maps
-    // "unavailable" to 404, and the API routes honour it (access-context.ts,
-    // media.ts). The page in src/app/s/[slug]/page.tsx never calls notFound(),
-    // so an unknown slug renders the unavailable gate with HTTP 200. The status
-    // a crawler and a monitor see therefore disagrees with the status the API
-    // returns for the same condition. Reported rather than fixed here: the fix
-    // is in src/app/**, which belongs to the frontend owner.
+    await expect(page.locator('a[href="/"]')).toHaveCount(0);
   });
 });
 

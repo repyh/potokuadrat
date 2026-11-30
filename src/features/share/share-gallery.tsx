@@ -7,6 +7,7 @@ import type { Photo, PhotoFilter, PhotoPage, PhotoSort } from "@/contracts/album
 import type { DownloadQuality, GalleryAlbum, SharePolicy } from "@/contracts/share";
 import { Alert, Button, EmptyState, Select } from "@/components/ui";
 
+import { formatShareBytes } from "./format-bytes";
 import { countFavorites, loadAllRemainingPhotos, resolveGalleryTotal } from "./gallery-pages";
 import { ShareGridSkeleton } from "./share-grid-skeleton";
 import {
@@ -16,8 +17,22 @@ import {
   type ShareThumbMode,
 } from "./thumb-url";
 import { useShareFavorites } from "./use-share-favorites";
+import "./client-gate-dialog.css";
 
-export { buildShareThumbSrcSet, buildShareThumbUrl, resolveShareThumbMode, type ShareThumbMode };
+export {
+  buildShareThumbSrcSet,
+  buildShareThumbUrl,
+  formatShareBytes,
+  resolveShareThumbMode,
+  type ShareThumbMode,
+};
+
+export function isShareThumbUnavailable(
+  thumbStatus: Photo["thumbStatus"],
+  imageFailed: boolean,
+): boolean {
+  return thumbStatus === "failed" || thumbStatus === "missing" || imageFailed;
+}
 
 const ShareLightbox = dynamic(
   () => import("./share-lightbox").then((mod) => mod.ShareLightbox),
@@ -41,7 +56,7 @@ interface SharePhotoTileProps {
   onToggleFavorite: (photoId: string) => void;
 }
 
-const SharePhotoTile = memo(function SharePhotoTile({
+export const SharePhotoTile = memo(function SharePhotoTile({
   slug,
   photo,
   index,
@@ -54,6 +69,9 @@ const SharePhotoTile = memo(function SharePhotoTile({
 }: SharePhotoTileProps) {
   const aspectRatio =
     photo.width && photo.height ? `${photo.width} / ${photo.height}` : "4 / 3";
+  const thumbKey = `${slug}:${photo.id}:${stripMetadata ? "clean" : "raw"}`;
+  const [failedThumbKey, setFailedThumbKey] = useState<string | null>(null);
+  const showFallback = isShareThumbUnavailable(photo.thumbStatus, failedThumbKey === thumbKey);
 
   return (
     <article className="share-tile">
@@ -64,19 +82,58 @@ const SharePhotoTile = memo(function SharePhotoTile({
         style={{ aspectRatio }}
         aria-label={`Open ${photo.name}`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={buildShareThumbUrl(slug, photo.id, 400, stripMetadata)}
-          srcSet={buildShareThumbSrcSet(slug, photo.id, stripMetadata)}
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
-          width={photo.width ?? undefined}
-          height={photo.height ?? undefined}
-          alt={photo.name}
-          loading={index < 4 ? "eager" : "lazy"}
-          fetchPriority={index === 0 ? "high" : "auto"}
-          decoding="async"
-          className="share-tile-img"
-        />
+        {showFallback ? (
+          <span className="share-tile-fallback" data-testid="share-tile-fallback">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              className="share-tile-fallback-icon"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="16" stroke="currentColor" strokeWidth="1.5" />
+              <path
+                d="M3 16l5-5 4 4 3-3 6 5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M4 20 20 4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span className="share-tile-fallback-title">
+              {photo.thumbStatus === "missing" ? "File unavailable" : "Preview unavailable"}
+            </span>
+            <span className="share-tile-fallback-name" title={photo.name}>
+              {photo.name}
+            </span>
+            <span className="share-tile-fallback-note">
+              {showDownloadCta
+                ? "Open to view details or download directly."
+                : "Open to inspect photo details."}
+            </span>
+          </span>
+        ) : (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={buildShareThumbUrl(slug, photo.id, 400, stripMetadata)}
+              srcSet={buildShareThumbSrcSet(slug, photo.id, stripMetadata)}
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
+              width={photo.width ?? undefined}
+              height={photo.height ?? undefined}
+              alt={photo.name}
+              loading={index < 4 ? "eager" : "lazy"}
+              fetchPriority={index === 0 ? "high" : "auto"}
+              decoding="async"
+              onError={() => setFailedThumbKey(thumbKey)}
+              className="share-tile-img"
+            />
+          </>
+        )}
       </button>
 
       <div className="share-tile-overlay">
@@ -141,25 +198,6 @@ export const SORT_LABELS: Record<PhotoSort, string> = {
   name: "Name",
   taken: "Date taken",
 };
-
-export function formatShareBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "0 B";
-  }
-  if (bytes < 1024) {
-    return `${Math.round(bytes)} B`;
-  }
-  const kb = bytes / 1024;
-  if (kb < 1024) {
-    return `${kb >= 100 ? Math.round(kb) : kb.toFixed(1)} KB`;
-  }
-  const mb = kb / 1024;
-  if (mb < 1024) {
-    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
-  }
-  const gb = mb / 1024;
-  return `${gb.toFixed(2)} GB`;
-}
 
 export function resolvePreferredQuality(allowedQualities: DownloadQuality[]): DownloadQuality {
   return allowedQualities.includes("original") ? "original" : (allowedQualities[0] ?? "web");
@@ -445,6 +483,18 @@ export function ShareGallery({
       ? "favorites"
       : "photos";
 
+  const photoBytesById = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const list of [initialPage.photos, photos, allPhotos ?? []]) {
+      for (const photo of list) {
+        if (typeof photo.bytes === "number" && Number.isFinite(photo.bytes) && photo.bytes >= 0) {
+          map[photo.id] = photo.bytes;
+        }
+      }
+    }
+    return map;
+  }, [allPhotos, initialPage.photos, photos]);
+
   const filterCounts: Record<PhotoFilter, number> = {
     all: album.photoCount,
     favorites: favoriteCount,
@@ -685,7 +735,9 @@ export function ShareGallery({
           mode={policy.mode}
           allowedQualities={policy.allowedQualities}
           totalCount={album.photoCount}
+          totalBytes={album.totalBytes}
           favoriteIds={favoriteList}
+          photoBytesById={photoBytesById}
         />
       )}
     </section>
