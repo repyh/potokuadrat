@@ -1,0 +1,850 @@
+/* ---------------------------------------------------------------------------
+   C2 / C3 Client Gallery Wireframe Layout
+   - Single dark top navbar (replacing dual white navbar + left spine)
+   - Gallery header & toolbar with Select toggle + sort + filter chips
+   - Responsive uncropped multi-column masonry grid (4 / 3 / 2 columns)
+   - Batch Select mode & action bar
+   - C3 mobile compact header, horizontal filter chips & pinned bottom bar
+   --------------------------------------------------------------------------- */
+
+.share-c2-frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.share-c2-shell {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding-bottom: 64px;
+}
+
+/* ---------------------------------------------------------------------------
+   C2 Desktop / Tablet Dark Top Navbar
+   --------------------------------------------------------------------------- */
+
+.share-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  width: 100%;
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom: 1px solid color-mix(in srgb, var(--paper) 14%, transparent);
+}
+
+.share-topbar-inner {
+  max-width: 1280px;
+  width: 100%;
+  min-height: 82px;
+  margin: 0 auto;
+  padding: 12px clamp(20px, 3vw, 32px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.share-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.share-topbar-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.share-topbar-brand-row .brand-stamp {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+}
+
+.share-topbar-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.share-topbar-org {
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--paper) 66%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-topbar-title {
+  margin: 0;
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-topbar-divider {
+  width: 1px;
+  height: 30px;
+  flex: 0 0 auto;
+  background: color-mix(in srgb, var(--paper) 18%, transparent);
+}
+
+.share-topbar-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.share-topbar-photographer {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--paper) 78%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-topbar-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
+  white-space: nowrap;
+}
+
+.share-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex: 0 0 auto;
+}
+
+.share-topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.share-topbar-dest {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 2px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--paper) 72%, transparent);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.share-topbar-dest:hover:not(:disabled) {
+  color: var(--paper);
+}
+
+.share-topbar-dest:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.share-topbar-dest.is-active {
+  color: var(--paper);
+}
+
+.share-topbar-marker {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  background: color-mix(in srgb, var(--paper) 22%, transparent);
+  transition: background-color 140ms ease;
+}
+
+.share-topbar-dest.is-active .share-topbar-marker {
+  background: var(--brand-accent, var(--accent));
+}
+
+.share-topbar-dest-count {
+  font-size: 11px;
+  font-weight: 400;
+  color: color-mix(in srgb, var(--paper) 54%, transparent);
+}
+
+.share-topbar-dest.is-active .share-topbar-dest-count {
+  color: color-mix(in srgb, var(--paper) 74%, transparent);
+}
+
+.share-topbar-download {
+  min-height: 36px;
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.share-topbar-download:hover:not(:disabled) {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--paper);
+}
+
+.share-topbar-arrow {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.share-topbar-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--paper) 22%, transparent);
+  background: transparent;
+  color: var(--paper);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.share-topbar-menu-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.share-mobile-drawer {
+  display: none;
+}
+
+/* ---------------------------------------------------------------------------
+   C2 Main Page Container, Gallery Header & Toolbar
+   --------------------------------------------------------------------------- */
+
+.share-c2-page {
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px clamp(20px, 3vw, 32px) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.share-gallery-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.share-gallery-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.share-gallery-eyebrow {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.share-gallery-heading {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(28px, 3.2vw, 34px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.share-gallery-summary {
+  margin: 2px 0 0;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.share-gallery-welcome {
+  margin: 6px 0 0;
+  max-width: 68ch;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.share-gallery-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-select-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.share-select-toggle:hover {
+  border-color: var(--ink);
+  background: var(--ground);
+}
+
+.share-select-toggle.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.share-select-toggle svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.share-c2-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding-bottom: 2px;
+}
+
+.share-c2-toolbar .share-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-c2-toolbar .share-filter-chip {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.share-c2-toolbar .share-toolbar-count {
+  margin: 0;
+  margin-left: auto;
+  color: var(--quiet);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+   Batch Selection Action Bar
+   --------------------------------------------------------------------------- */
+
+.share-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.share-batch-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.share-batch-count {
+  font-weight: 700;
+  color: var(--paper);
+}
+
+.share-batch-limit-note {
+  font-size: 12px;
+  color: var(--brand-accent, var(--accent));
+}
+
+.share-batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-batch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--paper) 28%, transparent);
+  background: transparent;
+  color: var(--paper);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.share-batch-btn:hover:not(:disabled) {
+  border-color: var(--paper);
+  background: color-mix(in srgb, var(--paper) 10%, transparent);
+}
+
+.share-batch-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.share-batch-btn-primary {
+  border-color: var(--brand-accent, var(--accent));
+  background: var(--brand-accent, var(--accent));
+  color: var(--ink);
+}
+
+.share-batch-btn-primary:hover:not(:disabled) {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------------------
+   Uncropped Multi-Column Masonry Grid & Tiles
+   --------------------------------------------------------------------------- */
+
+.share-grid.share-masonry {
+  display: grid;
+  grid-template-columns: repeat(var(--masonry-cols, 4), minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.share-masonry-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.share-masonry .share-tile {
+  width: 100%;
+  content-visibility: visible;
+  contain-intrinsic-size: auto;
+  overflow: hidden;
+  transition: outline-color 120ms ease;
+}
+
+.share-masonry .share-tile.is-selected {
+  outline: 2px solid var(--brand-accent, var(--accent));
+  outline-offset: -2px;
+}
+
+.share-masonry .share-tile.is-select-mode .share-tile-media {
+  cursor: pointer;
+}
+
+.share-tile-select-btn {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.share-tile-select-btn:hover {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+
+.share-tile-select-btn[aria-checked="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--brand-accent, var(--accent));
+}
+
+.share-tile-select-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.share-tile-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: 7px 10px;
+  background: color-mix(in srgb, var(--ink) 86%, transparent);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.share-tile:hover .share-tile-caption,
+.share-tile:focus-within .share-tile-caption {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 3-way scope bar when ShareDownloadDialog is opened with batch selection */
+.share-dl-scope-bar.has-selection {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.share-c2-footer {
+  width: 100%;
+  max-width: 1280px;
+  margin: auto auto 0;
+  padding: 20px clamp(20px, 3vw, 32px) 28px;
+}
+
+/* ---------------------------------------------------------------------------
+   C3 Mobile Pinned Bottom Bar (hidden above 640px)
+   --------------------------------------------------------------------------- */
+
+.share-mobile-bar.share-c3-mobile-bar {
+  display: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Compact Tablet Breakpoint (<=920px · 3 columns, top navbar stays on top)
+   --------------------------------------------------------------------------- */
+
+@media (max-width: 920px) {
+  .share-topbar-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px 20px;
+    min-height: auto;
+  }
+
+  .share-topbar-left {
+    justify-content: space-between;
+  }
+
+  .share-topbar-right {
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid color-mix(in srgb, var(--paper) 14%, transparent);
+    gap: 12px;
+  }
+
+  .share-c2-page {
+    padding: 22px 20px 0;
+  }
+
+  .share-grid.share-masonry {
+    gap: 12px;
+  }
+
+  .share-masonry-col {
+    gap: 12px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   C3 Mobile Breakpoint (<=640px · 390px phone)
+   - Compact dark top bar with brand + menu, album title, count + photographer
+   - Horizontal scrollable filter chips so photos begin in first viewport
+   - 2-column masonry grid
+   - Pinned bottom bar with <heart> N favorites + Download
+   --------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .share-c2-frame {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .share-c2-shell,
+  .share-c2-shell.has-mobile-bar {
+    padding-bottom: 24px;
+  }
+
+  .share-topbar-inner {
+    padding: 12px 16px;
+    gap: 6px;
+  }
+
+  .share-topbar-left {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .share-topbar-brand-row {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .share-topbar-brand-row .brand-stamp {
+    width: 22px;
+    height: 22px;
+    font-size: 13px;
+  }
+
+  .share-topbar-title-group {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .share-topbar-title {
+    font-size: 20px;
+    line-height: 1.12;
+  }
+
+  .share-topbar-menu-btn {
+    display: inline-flex;
+  }
+
+  .share-topbar-divider {
+    display: none;
+  }
+
+  .share-topbar-meta {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding-left: 32px;
+  }
+
+  .share-topbar-photographer {
+    order: 2;
+    font-size: 11px;
+    color: color-mix(in srgb, var(--paper) 70%, transparent);
+  }
+
+  .share-topbar-photographer::before {
+    content: "· ";
+    color: color-mix(in srgb, var(--paper) 45%, transparent);
+  }
+
+  .share-topbar-stats {
+    order: 1;
+    font-size: 11px;
+  }
+
+  .share-topbar-right {
+    display: none;
+  }
+
+  .share-mobile-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 16px 14px;
+    border-top: 1px solid color-mix(in srgb, var(--paper) 14%, transparent);
+    background: color-mix(in srgb, var(--ink) 94%, black);
+  }
+
+  .share-mobile-drawer-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .share-mobile-drawer-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .share-mobile-drawer-controls .share-select-toggle {
+    border-color: color-mix(in srgb, var(--paper) 28%, transparent);
+    background: transparent;
+    color: var(--paper);
+  }
+
+  .share-mobile-drawer-controls .share-select-toggle.is-active {
+    border-color: var(--brand-accent, var(--accent));
+    background: var(--brand-accent, var(--accent));
+    color: var(--ink);
+  }
+
+  .share-mobile-drawer-controls .share-sort-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .share-c2-page {
+    padding: 10px 16px 0;
+    gap: 12px;
+  }
+
+  /* On mobile C3, album title & metadata live in the compact dark header
+     so horizontal filter chips and 2-col photos sit immediately in viewport 1. */
+  .share-gallery-header {
+    display: none;
+  }
+
+  .share-c2-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+
+  .share-c2-toolbar .share-filter-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+
+  .share-c2-toolbar .share-filter-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .share-c2-toolbar .share-filter-chip {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .share-c2-toolbar .share-toolbar-count {
+    display: none;
+  }
+
+  .share-grid.share-masonry {
+    grid-template-columns: repeat(var(--masonry-cols, 2), minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .share-masonry-col {
+    gap: 10px;
+  }
+
+  .share-tile:hover .share-tile-caption {
+    opacity: 0;
+  }
+
+  .share-tile:focus-within .share-tile-caption {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .share-mobile-bar.share-c3-mobile-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+    color: var(--ink);
+    border-top: 1px solid var(--line);
+  }
+
+  .share-mobile-fav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--quiet);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .share-mobile-fav-btn.is-active,
+  .share-mobile-fav-btn:hover {
+    color: var(--ink);
+  }
+
+  .share-mobile-fav-btn svg {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 auto;
+  }
+
+  .share-mobile-dl-btn {
+    min-height: 38px;
+    padding: 0 16px;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .share-c2-footer {
+    padding: 16px;
+  }
+}

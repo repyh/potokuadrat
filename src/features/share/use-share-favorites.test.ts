@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseFavoriteIds } from "./use-share-favorites";
+import { mergeFavoriteIds, parseFavoriteIds } from "./use-share-favorites";
 
 describe("parseFavoriteIds", () => {
   it("returns an array of string ids from a valid JSON array", () => {
@@ -29,5 +29,18 @@ describe("parseFavoriteIds", () => {
 
   it("returns an empty array for an empty string", () => {
     expect(parseFavoriteIds("")).toEqual([]);
+  });
+});
+
+describe("mergeFavoriteIds", () => {
+  it("appends only new ids while preserving existing order", () => {
+    expect(mergeFavoriteIds(["a", "b"], ["b", "c", "a", "d"])).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("returns a shallow copy when additions are empty", () => {
+    const existing = ["a", "b"];
+    const merged = mergeFavoriteIds(existing, []);
+    expect(merged).toEqual(["a", "b"]);
+    expect(merged).not.toBe(existing);
   });
 });

@@ -35,11 +35,14 @@ export function estimateWebBytes(originalBytes: number): number {
   return Math.max(1, Math.min(originalBytes, Math.round(originalBytes * WEB_2048_SIZE_RATIO)));
 }
 
+export type ShareDownloadDialogScope = DownloadScope | "selected";
+
 export function estimateSelectionBytes(input: {
-  scope: DownloadScope;
+  scope: ShareDownloadDialogScope;
   totalCount: number;
   totalBytes: number;
   favoriteIds: string[];
+  selectedPhotoIds?: string[];
   photoBytesById?: Record<string, number>;
 }): SelectionSizeEstimate {
   const safeTotalBytes =
@@ -53,8 +56,9 @@ export function estimateSelectionBytes(input: {
     };
   }
 
-  const favCount = input.favoriteIds.length;
-  if (favCount === 0) {
+  const targetIds = input.scope === "selected" ? (input.selectedPhotoIds ?? []) : input.favoriteIds;
+  const subsetCount = targetIds.length;
+  if (subsetCount === 0) {
     return { originalBytes: 0, webBytes: 0, isOriginalApproximate: false };
   }
 
@@ -62,7 +66,7 @@ export function estimateSelectionBytes(input: {
   let knownCount = 0;
 
   if (input.photoBytesById) {
-    for (const id of input.favoriteIds) {
+    for (const id of targetIds) {
       const size = input.photoBytesById[id];
       if (typeof size === "number" && Number.isFinite(size) && size >= 0) {
         knownBytes += size;
@@ -71,7 +75,7 @@ export function estimateSelectionBytes(input: {
     }
   }
 
-  const unknownCount = favCount - knownCount;
+  const unknownCount = subsetCount - knownCount;
   if (unknownCount === 0) {
     return {
       originalBytes: knownBytes,
@@ -116,6 +120,8 @@ export interface ShareDownloadDialogProps {
   totalCount: number;
   totalBytes?: number;
   favoriteIds: string[];
+  selectedPhotoIds?: string[];
+  initialScope?: ShareDownloadDialogScope;
   photoBytesById?: Record<string, number>;
 }
 
@@ -128,24 +134,45 @@ export function ShareDownloadDialog({
   totalCount,
   totalBytes = 0,
   favoriteIds,
+  selectedPhotoIds = [],
+  initialScope,
   photoBytesById,
 }: ShareDownloadDialogProps) {
   const defaultQuality: DownloadQuality = allowedQualities.includes("original")
     ? "original"
     : (allowedQualities[0] ?? "web");
 
-  const [quality, setQuality] = useState<DownloadQuality>(defaultQuality);
-  const [scope, setScope] = useState<DownloadScope>("all");
-
   const hasFavorites = favoriteIds.length > 0;
-  const activeScope: DownloadScope = scope === "favorites" && hasFavorites ? "favorites" : "all";
-  const selectedCount = activeScope === "favorites" ? favoriteIds.length : totalCount;
+  const hasSelection = selectedPhotoIds.length > 0;
+  const defaultScope: ShareDownloadDialogScope =
+    initialScope === "selected" && hasSelection
+      ? "selected"
+      : initialScope === "favorites" && hasFavorites
+        ? "favorites"
+        : "all";
+
+  const [quality, setQuality] = useState<DownloadQuality>(defaultQuality);
+  const [scope, setScope] = useState<ShareDownloadDialogScope>(defaultScope);
+
+  const activeScope: ShareDownloadDialogScope =
+    scope === "selected" && hasSelection
+      ? "selected"
+      : scope === "favorites" && hasFavorites
+        ? "favorites"
+        : "all";
+  const selectedCount =
+    activeScope === "selected"
+      ? selectedPhotoIds.length
+      : activeScope === "favorites"
+        ? favoriteIds.length
+        : totalCount;
 
   const sizeEstimate = estimateSelectionBytes({
     scope: activeScope,
     totalCount,
     totalBytes,
     favoriteIds,
+    selectedPhotoIds,
     photoBytesById,
   });
 
@@ -177,12 +204,15 @@ export function ShareDownloadDialog({
     },
   ].filter((opt) => !opt.disabled);
 
+  const archiveScope: DownloadScope = activeScope === "favorites" ? "favorites" : "all";
   const params = new URLSearchParams({
     quality,
-    scope: activeScope,
+    scope: archiveScope,
   });
 
-  if (activeScope === "favorites" && mode !== "magic_link") {
+  if (activeScope === "selected") {
+    params.set("ids", selectedPhotoIds.join(","));
+  } else if (activeScope === "favorites" && mode !== "magic_link") {
     params.set("ids", favoriteIds.join(","));
   }
 
@@ -268,7 +298,7 @@ export function ShareDownloadDialog({
 
         <fieldset className="share-dl-section">
           <legend className="share-dl-legend">Scope</legend>
-          <div className="share-dl-scope-bar">
+          <div className={`share-dl-scope-bar ${hasSelection ? "has-selection" : ""}`.trim()}>
             <label
               htmlFor="download-scope-all"
               className={`share-dl-scope-option ${activeScope === "all" ? "is-selected" : ""}`.trim()}
@@ -301,6 +331,24 @@ export function ShareDownloadDialog({
               />
               <span>Favorites ({favoriteIds.length})</span>
             </label>
+
+            {hasSelection && (
+              <label
+                htmlFor="download-scope-selected"
+                className={`share-dl-scope-option ${activeScope === "selected" ? "is-selected" : ""}`.trim()}
+              >
+                <input
+                  id="download-scope-selected"
+                  type="radio"
+                  name="download-scope"
+                  value="selected"
+                  checked={activeScope === "selected"}
+                  onChange={() => setScope("selected")}
+                  className="share-dl-sr-radio"
+                />
+                <span>Selected ({selectedPhotoIds.length})</span>
+              </label>
+            )}
           </div>
         </fieldset>
 
