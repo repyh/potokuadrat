@@ -38,10 +38,18 @@ function CheckGlyph() {
   );
 }
 
-function PlusGlyph() {
+function SlidersGlyph() {
   return (
     <svg className="setup-swatch-svg" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="square" />
+      <path
+        d="M1.5 3h9M1.5 6h9M1.5 9h9"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="square"
+      />
+      <rect x="3" y="1.75" width="2" height="2.5" fill="currentColor" />
+      <rect x="7" y="4.75" width="2" height="2.5" fill="currentColor" />
+      <rect x="4.5" y="7.75" width="2" height="2.5" fill="currentColor" />
     </svg>
   );
 }
@@ -255,7 +263,7 @@ export function SetupForm() {
               aria-expanded={customOpen || !matchedPreset}
               title="Custom hex color"
             >
-              <PlusGlyph />
+              <SlidersGlyph />
             </button>
           </div>
 

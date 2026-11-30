@@ -6,33 +6,36 @@
 .team-settings-nav {
   display: flex;
   flex-wrap: wrap;
-  align-items: stretch;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
 }
 
 .team-settings-nav-link {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 14px;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  border: 1px solid var(--line);
+  background: var(--surface);
   color: var(--quiet);
   font-size: 13px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   text-decoration: none;
-  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .team-settings-nav-link:hover {
+  border-color: var(--ink);
   color: var(--ink);
 }
 
 .team-settings-nav-link.is-active {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
-  background: color-mix(in srgb, var(--ground) 45%, var(--paper));
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .team-header-lede {
@@ -163,7 +166,6 @@
 .team-status-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
   flex: 0 0 auto;
   background: var(--quiet);
 }
@@ -188,12 +190,12 @@
 }
 
 .team-remove-btn {
-  color: #8b2626;
+  color: var(--danger);
 }
 
 .team-remove-btn:hover:not(:disabled) {
-  color: #6b1a1a;
-  background: color-mix(in srgb, #9e2a2b 10%, var(--paper));
+  color: color-mix(in srgb, var(--danger) 82%, var(--ink));
+  background: color-mix(in srgb, var(--danger) 10%, var(--paper));
 }
 
 /* Pending invitations panel */

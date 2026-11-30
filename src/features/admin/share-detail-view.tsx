@@ -634,7 +634,7 @@ export function ShareDetailView({
           )}
 
           <div>
-            <Button type="submit" variant="primary" loading={savingAccess}>
+            <Button type="submit" variant="secondary" loading={savingAccess}>
               Save access & downloads
             </Button>
           </div>

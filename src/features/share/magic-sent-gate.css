@@ -58,9 +58,9 @@
 .share-gate-sent-error {
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, #9e2a2b 45%, var(--line));
-  background: color-mix(in srgb, #9e2a2b 7%, var(--paper));
-  color: #8a1f22;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+  background: var(--danger-surface);
+  color: var(--danger);
   font-size: 12px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;

@@ -110,6 +110,32 @@ describe("mail templates", () => {
     expect(mail.text).toContain("https://gallery.test/invite?token=inv-123");
     expect(mail.html).toContain("Accept invitation");
   });
+
+  it("renders square-cornered Potokuadrat token styling without border-radius", () => {
+    const messages = [
+      buildMagicLinkEmail({
+        to: "guest@example.com",
+        url: "https://gallery.test/s/harbour?token=tok",
+      }),
+      buildShareEmail({
+        to: "client@example.com",
+        url: "https://gallery.test/s/wedding",
+        albumTitle: "Autumn Wedding",
+      }),
+      buildInviteEmail({
+        to: "member@example.com",
+        inviteUrl: "https://gallery.test/invite?token=inv",
+        role: "member",
+      }),
+    ];
+
+    for (const mail of messages) {
+      expect(mail.html).not.toMatch(/border-radius/i);
+      expect(mail.html).toContain("#183c34");
+      expect(mail.html).toContain("#f8f8f0");
+      expect(mail.html).toContain("#c6d0c3");
+    }
+  });
 });
 
 describe("createMailer", () => {

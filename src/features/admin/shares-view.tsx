@@ -192,7 +192,7 @@ export function SharesView({ page, state, now }: SharesViewProps) {
             title="No shares yet"
             description="Shares are the access unit; create one for any album."
             action={
-              <Link href="/admin/shares/new" className="ui-btn ui-btn-primary ui-btn-sm">
+              <Link href="/admin/shares/new" className="ui-btn ui-btn-secondary ui-btn-sm">
                 <span className="ui-btn-label">New share</span>
               </Link>
             }

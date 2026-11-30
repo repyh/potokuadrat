@@ -725,7 +725,7 @@ export function AlbumDetailView({
                     <span className="tabular-nums">{formatCount(share.visits)}</span>
                   ),
                   expires: (
-                    <span className={expired ? "admin-quiet" : "tabular-nums"}>
+                    <span className={`tabular-nums ${expired ? "admin-quiet" : ""}`.trim()}>
                       {expiresAt ? formatDay(expiresAt.toISOString()) : "Never"}
                       {expired ? " · expired" : ""}
                     </span>

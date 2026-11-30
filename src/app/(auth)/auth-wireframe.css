@@ -222,20 +222,25 @@
 
 .setup-swatch.is-active {
   border: 2px solid var(--ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--paper) 65%, transparent);
+  outline: 2px solid var(--paper);
+  outline-offset: -3px;
+}
+
+.setup-swatch:focus-visible,
+.setup-swatch.is-active:focus-visible {
+  outline: 3px solid var(--brand-accent, var(--accent));
+  outline-offset: 2px;
 }
 
 .setup-swatch-custom {
-  background-image: linear-gradient(
-    90deg,
-    #c43e34 0%,
-    #f2c14e 20%,
-    #35b39a 42%,
-    #2e6bc4 64%,
-    #6f47bc 84%,
-    #b83270 100%
-  );
-  color: #ffffff;
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.setup-swatch-custom.is-active {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .setup-swatch-svg {
@@ -250,7 +255,7 @@
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  background: #ffffff;
+  background: var(--surface);
 }
 
 .setup-custom-row {
@@ -265,7 +270,7 @@
   padding: 2px;
   flex: 0 0 auto;
   border: 1px solid var(--line);
-  background: #ffffff;
+  background: var(--surface);
   cursor: pointer;
 }
 
@@ -326,7 +331,7 @@
   min-height: 70px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  background: #ffffff;
+  background: var(--surface);
   color: var(--quiet);
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease;
@@ -335,7 +340,7 @@
 .setup-dropzone:hover,
 .setup-dropzone.is-dragging {
   border-color: var(--ink);
-  background: color-mix(in srgb, var(--ground) 38%, #ffffff);
+  background: color-mix(in srgb, var(--ground) 38%, var(--surface));
   color: var(--ink);
 }
 
@@ -376,7 +381,7 @@
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  background: #ffffff;
+  background: var(--surface);
 }
 
 .setup-dropzone-preview-left {

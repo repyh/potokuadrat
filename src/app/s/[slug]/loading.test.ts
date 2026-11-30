@@ -7,15 +7,19 @@ import ShareLoading from "./loading";
 describe("guest folio loading boundary", () => {
   const markup = renderToStaticMarkup(createElement(ShareLoading));
 
-  it("keeps the folio chrome and the filter toolbar", () => {
-    expect(markup).toContain("navbar-brand");
-    expect(markup).toContain("share-header-actions");
+  it("matches the C2 dark top navbar and gallery toolbar chrome", () => {
+    expect(markup).toContain("share-c2-frame");
+    expect(markup).toContain("share-topbar");
+    expect(markup).toContain("share-topbar-brand-row");
+    expect(markup).toContain("share-gallery-actions");
     expect(markup).toContain("share-filter-row");
     expect(markup).toContain("share-toolbar-count");
+    expect(markup).not.toContain("site-navbar");
+    expect(markup).not.toContain("share-spine");
   });
 
-  it("sizes the title like the real heading", () => {
-    expect(markup).toContain("clamp(34px, 4.8vw, 56px)");
+  it("sizes the gallery heading like the C2 display title", () => {
+    expect(markup).toContain("clamp(28px, 3.2vw, 34px)");
   });
 
   it("uses varied tile aspect ratios instead of one fixed height", () => {

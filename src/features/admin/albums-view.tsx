@@ -90,7 +90,7 @@ export function AlbumsView({ albums, now }: AlbumsViewProps) {
           title="No albums yet"
           description="Create the first album, then pick the Drive folders to index."
           action={
-            <Link href="/admin/albums/new" className="ui-btn ui-btn-primary ui-btn-md">
+            <Link href="/admin/albums/new" className="ui-btn ui-btn-secondary ui-btn-md">
               <span className="ui-btn-label">New album</span>
               <span className="ui-btn-icon" aria-hidden="true">
                 →
