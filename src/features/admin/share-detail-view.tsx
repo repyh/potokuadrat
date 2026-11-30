@@ -33,12 +33,14 @@ import {
   Switch,
 } from "@/components/ui";
 
+import "./share-settings-analytics.css";
 import {
   validateAndBuildBrandingOverride,
   type BrandingValidationErrors,
 } from "./branding-override";
 import { BrandingOverrideFields } from "./branding-override-fields";
-import { formatCount, formatDay, formatRelative } from "./format";
+import { formatCount, formatDay } from "./format";
+import { buildShareAnalyticsCards, deriveShareLifecycleState } from "./share-analytics";
 import { SharePhotoPicker } from "./share-photo-picker";
 import { ShareRevokeDialog } from "./share-revoke-dialog";
 
@@ -149,7 +151,8 @@ export function ShareDetailView({
   } | null>(null);
 
   const sharePath = `/s/${share.slug}`;
-  const isExpired = share.expiresAt ? new Date(share.expiresAt).getTime() <= now : false;
+  const lifecycle = deriveShareLifecycleState(share, now);
+  const analyticsCards = buildShareAnalyticsCards(share, now);
 
   const showMetadataWarning =
     metadataPolicy === "keep" || (metadataPolicy === "inherit" && !orgDefaults.stripMetadata);
@@ -261,18 +264,20 @@ export function ShareDetailView({
     setIssuedLinks((prev) => [result.data, ...prev]);
     setShare((prev) => {
       const filtered = prev.recipients.filter((r) => r.email !== result.data.email);
+      const nextRecipients = [
+        {
+          id: result.data.recipientId,
+          email: result.data.email,
+          expiresAt: result.data.expiresAt,
+          usedAt: null,
+          createdAt: new Date(now).toISOString(),
+        },
+        ...filtered,
+      ];
       return {
         ...prev,
-        recipients: [
-          {
-            id: result.data.recipientId,
-            email: result.data.email,
-            expiresAt: result.data.expiresAt,
-            usedAt: null,
-            createdAt: new Date(now).toISOString(),
-          },
-          ...filtered,
-        ],
+        recipientCount: nextRecipients.length,
+        recipients: nextRecipients,
       };
     });
     router.refresh();
@@ -316,10 +321,14 @@ export function ShareDetailView({
       return;
     }
 
-    setShare((prev) => ({
-      ...prev,
-      recipients: prev.recipients.filter((r) => r.id !== recipientId),
-    }));
+    setShare((prev) => {
+      const nextRecipients = prev.recipients.filter((r) => r.id !== recipientId);
+      return {
+        ...prev,
+        recipientCount: nextRecipients.length,
+        recipients: nextRecipients,
+      };
+    });
     router.refresh();
   };
 
@@ -439,13 +448,23 @@ export function ShareDetailView({
         <div>
           <div className="admin-page-title">
             <h1 id="share-detail-heading">{albumTitle}</h1>
-            <span className={`admin-status-pill ${isExpired ? "is-failed" : "is-ready"}`}>
-              {isExpired ? "Expired" : "Active"}
+            <span className={`admin-status-pill ${lifecycle.pillClass}`}>
+              {lifecycle.label}
             </span>
           </div>
           <p className="auth-lede">
             <code>{sharePath}</code> · {MODE_LABELS[share.mode]}
             {albumSlug ? ` · album /${albumSlug}` : ""}
+            {" · "}
+            {share.photoIds
+              ? `${formatCount(share.photoIds.length)} frozen photos`
+              : `${formatCount(albumPhotos.length)} photos (whole album)`}
+            {" · "}
+            {share.expiresAt
+              ? lifecycle.isExpired
+                ? `Expired ${formatDay(share.expiresAt)}`
+                : `Expires ${formatDay(share.expiresAt)}`
+              : "Never expires"}
           </p>
         </div>
 
@@ -468,6 +487,12 @@ export function ShareDetailView({
           </Link>
         </div>
       </header>
+
+      {lifecycle.isRevoked && lifecycle.revokedBannerTitle && lifecycle.revokedBannerBody && (
+        <Alert tone="danger" title={lifecycle.revokedBannerTitle}>
+          {lifecycle.revokedBannerBody}
+        </Alert>
+      )}
 
       {feedback && (
         <Alert
@@ -503,52 +528,19 @@ export function ShareDetailView({
         </Alert>
       )}
 
-      <div className="admin-metrics is-four">
-        <article className="admin-metric">
-          <span className="admin-metric-label">Visits</span>
-          <strong className="admin-metric-value">{formatCount(share.visits)}</strong>
-          <span className="admin-metric-note">
-            {share.lastVisitAt
-              ? `Last visit ${formatRelative(share.lastVisitAt, now)}`
-              : "No visits yet"}
-          </span>
-        </article>
-
-        <article className="admin-metric">
-          <span className="admin-metric-label">Photos included</span>
-          <strong className="admin-metric-value">
-            {share.photoIds
-              ? formatCount(share.photoIds.length)
-              : formatCount(albumPhotos.length)}
-          </strong>
-          <span className="admin-metric-note">
-            {share.photoIds ? "Frozen subset" : "Whole album"}
-          </span>
-        </article>
-
-        <article className="admin-metric">
-          <span className="admin-metric-label">
-            {share.mode === "magic_link" ? "Recipients" : "Access mode"}
-          </span>
-          <strong className="admin-metric-value">
-            {share.mode === "magic_link"
-              ? formatCount(share.recipients.length)
-              : MODE_LABELS[share.mode]}
-          </strong>
-          <span className="admin-metric-note">
-            {share.expiresAt
-              ? isExpired
-                ? `Expired ${formatDay(share.expiresAt)}`
-                : `Expires ${formatDay(share.expiresAt)}`
-              : "Never expires"}
-          </span>
-        </article>
-
-        <article className="admin-metric">
-          <span className="admin-metric-label">Downloads & favorites</span>
-          <strong className="admin-metric-value">—</strong>
-          <span className="admin-metric-note">Analytics breakdown coming soon</span>
-        </article>
+      <div className="share-analytics-grid" aria-label="Share analytics breakdown">
+        {analyticsCards.map((card) => (
+          <article key={card.id} className="share-analytics-card">
+            <span className="share-analytics-label">{card.label}</span>
+            <strong className="share-analytics-value">{card.value}</strong>
+            <div className="share-analytics-notes">
+              <span className="share-analytics-note">{card.note}</span>
+              {card.secondaryNote && (
+                <span className="share-analytics-subnote">{card.secondaryNote}</span>
+              )}
+            </div>
+          </article>
+        ))}
       </div>
 
       <Fieldset
@@ -840,11 +832,20 @@ export function ShareDetailView({
 
       <Fieldset
         legend="Danger Zone"
-        description="Revoke this share link immediately. Existing client sessions lose access; historical analytics are preserved."
+        description={
+          lifecycle.isRevoked
+            ? "This share link is already revoked. Guest access is disabled and historical analytics remain preserved."
+            : "Revoke this share link immediately. Existing client sessions lose access; historical analytics are preserved."
+        }
       >
         <div>
-          <Button variant="danger" size="md" onClick={() => setRevokeOpen(true)}>
-            Revoke share
+          <Button
+            variant="danger"
+            size="md"
+            disabled={lifecycle.isRevoked}
+            onClick={() => setRevokeOpen(true)}
+          >
+            {lifecycle.isRevoked ? "Share revoked" : "Revoke share"}
           </Button>
         </div>
       </Fieldset>
