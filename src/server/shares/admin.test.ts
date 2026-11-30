@@ -447,8 +447,8 @@ describe("recipients", () => {
     expect(await foreign.removeRecipient("user-1", SHARE_ID, recipient.id)).toBe(false);
   });
 
-  it("invokes onMagicLinkIssued on create, addRecipient, and reissueMagicLink", async () => {
-    const onMagicLinkIssued = vi.fn(async () => {});
+  it("invokes onMagicLinkIssued on create, addRecipient, and reissueMagicLink and marks emailed=true when queued", async () => {
+    const onMagicLinkIssued = vi.fn(async () => true);
     const { service } = build(
       {
         findDetail: vi.fn(async () => detailRow({ mode: "magic_link", slug: "share-slug" })),
@@ -469,25 +469,78 @@ describe("recipients", () => {
     const added = await service.addRecipient("user-1", SHARE_ID, "second@example.com");
     const reissued = await service.reissueMagicLink("user-1", SHARE_ID, recipient.id);
 
+    expect(created.links[0].emailed).toBe(true);
+    expect(added.emailed).toBe(true);
+    expect(reissued.emailed).toBe(true);
+
     expect(onMagicLinkIssued).toHaveBeenCalledTimes(3);
     expect(onMagicLinkIssued).toHaveBeenNthCalledWith(1, {
       shareId: SHARE_ID,
       slug: "share-slug",
-      link: created.links[0],
+      link: expect.objectContaining({
+        recipientId: created.links[0].recipientId,
+        email: "first@example.com",
+        url: created.links[0].url,
+        expiresAt: created.links[0].expiresAt,
+      }),
     });
     expect(onMagicLinkIssued).toHaveBeenNthCalledWith(2, {
       shareId: SHARE_ID,
       slug: "share-slug",
-      link: added,
+      link: expect.objectContaining({
+        recipientId: added.recipientId,
+        email: "second@example.com",
+        url: added.url,
+        expiresAt: added.expiresAt,
+      }),
     });
     expect(onMagicLinkIssued).toHaveBeenNthCalledWith(3, {
       shareId: SHARE_ID,
       slug: "share-slug",
-      link: reissued,
+      link: expect.objectContaining({
+        recipientId: reissued.recipientId,
+        email: reissued.email,
+        url: reissued.url,
+        expiresAt: reissued.expiresAt,
+      }),
     });
   });
 
-  it("still returns copyable links if onMagicLinkIssued throws and redacts tokens from logs", async () => {
+  it("marks emailed=false when SMTP is disabled or onMagicLinkIssued is omitted", async () => {
+    const onMagicLinkIssued = vi.fn(async () => false);
+    const { service: smtpOff } = build(
+      {
+        findDetail: vi.fn(async () => detailRow({ mode: "magic_link", slug: "share-slug" })),
+        findOwnedShare: vi.fn(async () => ({
+          albumId: ALBUM_ID,
+          slug: "share-slug",
+          mode: "magic_link" as const,
+          hasPassword: false,
+        })),
+      },
+      { onMagicLinkIssued },
+    );
+
+    const createdOff = await smtpOff.create("user-1", ALBUM_ID, {
+      mode: "magic_link",
+      recipients: ["guest@example.com"],
+    });
+    const reissuedOff = await smtpOff.reissueMagicLink("user-1", SHARE_ID, recipient.id);
+
+    expect(createdOff.links[0].emailed).toBe(false);
+    expect(reissuedOff.emailed).toBe(false);
+
+    const { service: noHook } = build({
+      findDetail: vi.fn(async () => detailRow({ mode: "magic_link", slug: "share-slug" })),
+    });
+    const createdNoHook = await noHook.create("user-1", ALBUM_ID, {
+      mode: "magic_link",
+      recipients: ["guest@example.com"],
+    });
+    expect(createdNoHook.links[0].emailed).toBe(false);
+  });
+
+  it("still returns copyable links with emailed=false if onMagicLinkIssued throws and redacts tokens from logs", async () => {
     const onMagicLinkIssued = vi.fn(async ({ link }) => {
       throw new Error(`queue down for ${link.url} password=secret-pass`);
     });
@@ -514,7 +567,9 @@ describe("recipients", () => {
 
       expect(created.links).toHaveLength(1);
       expect(created.links[0].url).toContain("/s/share-slug?token=");
+      expect(created.links[0].emailed).toBe(false);
       expect(reissued.url).toContain("/s/share-slug?token=");
+      expect(reissued.emailed).toBe(false);
       expect(repo.deleteShare).not.toHaveBeenCalled();
 
       const logged = errorSpy.mock.calls.map((args) => args.join(" ")).join("\n");

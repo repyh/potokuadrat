@@ -6,8 +6,17 @@ import { useRouter } from "next/navigation";
 import type { GalleryAccess, GalleryPreview } from "@/contracts/share";
 import { Button, Field, Input } from "@/components/ui";
 
+import {
+  buildMagicSentCopy,
+  extractMagicToken,
+  requestMagicLink,
+  validateMagicRequestEmail,
+  type MagicLinkGateStep,
+  type MagicLinkSentState,
+} from "./magic-link-gate";
 import { SHARE_GATE_HELPER_NOTE, ShareUnavailablePanel } from "./share-gate-chrome";
 import "./client-gate-dialog.css";
+import "./magic-sent-gate.css";
 
 export interface ShareAccessGateProps {
   slug: string;
@@ -22,6 +31,16 @@ interface GatePanelProps {
   description: string;
   icon?: ReactNode;
   children?: ReactNode;
+}
+
+export interface MagicLinkSentPanelProps {
+  sent: MagicLinkSentState;
+  resending: boolean;
+  cooldownSeconds: number;
+  resendError: string | null;
+  onResend: () => void;
+  onTryDifferentEmail: () => void;
+  onPasteToken: () => void;
 }
 
 function ArrowRightIcon() {
@@ -58,6 +77,26 @@ function ClockIcon() {
   );
 }
 
+function MailIcon() {
+  return (
+    <svg
+      className="share-gate-state-icon"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="4" width="15" height="12" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="m3.25 5 6.75 5.25L16.75 5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function GatePanel({ eyebrow, title, description, icon, children }: GatePanelProps) {
   return (
     <section className="share-gate-card" aria-labelledby="share-gate-heading">
@@ -79,6 +118,84 @@ function GatePanel({ eyebrow, title, description, icon, children }: GatePanelPro
   );
 }
 
+export function MagicLinkSentPanel({
+  sent,
+  resending,
+  cooldownSeconds,
+  resendError,
+  onResend,
+  onTryDifferentEmail,
+  onPasteToken,
+}: MagicLinkSentPanelProps) {
+  const copy = buildMagicSentCopy(sent);
+  const resendLabel =
+    cooldownSeconds > 0 ? `Resend link (${cooldownSeconds}s)` : "Resend link";
+
+  return (
+    <GatePanel
+      eyebrow={copy.eyebrow}
+      icon={<MailIcon />}
+      title={copy.title}
+      description={copy.description}
+    >
+      <div className="share-gate-sent-panel">
+        <div className="share-gate-sent-box">
+          <p className="share-gate-sent-kicker">{copy.emailLabel}</p>
+          <p className="share-gate-sent-email">{sent.email}</p>
+        </div>
+
+        <p className="share-gate-sent-note">{copy.secondaryNote}</p>
+
+        {sent.resendCount > 0 && !resendError && (
+          <p className="share-gate-sent-feedback" role="status">
+            {sent.delivery === "email"
+              ? "Another sign-in link request has been submitted."
+              : "Delivery status checked again. Ask the photographer for your personal link."}
+          </p>
+        )}
+
+        {resendError && (
+          <p className="share-gate-sent-error" role="alert">
+            {resendError}
+          </p>
+        )}
+
+        <div className="share-gate-sent-actions">
+          <Button
+            type="button"
+            variant="secondary"
+            loading={resending}
+            disabled={resending || cooldownSeconds > 0}
+            className="share-gate-resend-btn"
+            onClick={onResend}
+          >
+            {resendLabel}
+          </Button>
+
+          <div className="share-gate-switch-row">
+            <button
+              type="button"
+              className="share-gate-text-action"
+              onClick={onTryDifferentEmail}
+              disabled={resending}
+            >
+              Try a different email
+            </button>
+            <button
+              type="button"
+              className="share-gate-text-action"
+              onClick={onPasteToken}
+              disabled={resending}
+            >
+              Paste token instead
+            </button>
+          </div>
+        </div>
+      </div>
+    </GatePanel>
+  );
+}
+
 export function ShareAccessGate({
   slug,
   access,
@@ -86,11 +203,33 @@ export function ShareAccessGate({
   preview = null,
 }: ShareAccessGateProps) {
   const router = useRouter();
+  const hasInitialToken = Boolean(initialToken && initialToken.trim().length > 0);
+
   const [password, setPassword] = useState("");
   const [token, setToken] = useState(initialToken ?? "");
+  const [email, setEmail] = useState("");
+  const [magicStep, setMagicStep] = useState<MagicLinkGateStep>(
+    hasInitialToken ? "token" : "email",
+  );
+  const [magicSent, setMagicSent] = useState<MagicLinkSentState | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const autoRedeemedRef = useRef(false);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [cooldownSeconds]);
 
   const postUnlock = useCallback(
     async (
@@ -133,15 +272,15 @@ export function ShareAccessGate({
 
   const redeemMagicToken = useCallback(
     async (rawToken: string) => {
-      const trimmed = rawToken.trim();
-      if (!trimmed) {
+      const extracted = extractMagicToken(rawToken);
+      if (!extracted) {
         setError("Enter the link token.");
         return;
       }
 
       await postUnlock(
         "magic",
-        { token: trimmed },
+        { token: extracted },
         "This link is invalid or already used.",
         true,
       );
@@ -170,7 +309,7 @@ export function ShareAccessGate({
     await postUnlock("access", { password }, "Incorrect password.", false);
   };
 
-  const handleMagicSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleMagicTokenSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) {
       return;
@@ -179,13 +318,61 @@ export function ShareAccessGate({
     await redeemMagicToken(token);
   };
 
-  if (access === "password_required") {
-    const albumLabel = preview?.title
-      ? preview.photographerName
-        ? `${preview.title} by ${preview.photographerName}`
-        : preview.title
-      : "this private gallery";
+  const submitMagicEmailRequest = async (rawEmail: string, isResend: boolean) => {
+    const validated = validateMagicRequestEmail(rawEmail);
+    if (!validated.ok) {
+      setError(validated.error);
+      return;
+    }
 
+    setSubmitting(true);
+    setError(null);
+
+    const outcome = await requestMagicLink(slug, validated.email);
+    setSubmitting(false);
+
+    if (!outcome.ok) {
+      setError(outcome.error);
+      if (outcome.rateLimited && outcome.retryAfterSeconds) {
+        setCooldownSeconds(outcome.retryAfterSeconds);
+      }
+      return;
+    }
+
+    setCooldownSeconds(0);
+    setMagicSent((prev) => ({
+      email: validated.email,
+      delivery: outcome.data.delivery,
+      message: outcome.data.message,
+      resendCount: isResend && prev ? prev.resendCount + 1 : 0,
+    }));
+    setMagicStep("sent");
+  };
+
+  const handleMagicEmailSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) {
+      return;
+    }
+
+    await submitMagicEmailRequest(email, false);
+  };
+
+  const handleMagicResend = async () => {
+    if (submitting || cooldownSeconds > 0 || !magicSent) {
+      return;
+    }
+
+    await submitMagicEmailRequest(magicSent.email, true);
+  };
+
+  const albumLabel = preview?.title
+    ? preview.photographerName
+      ? `${preview.title} by ${preview.photographerName}`
+      : preview.title
+    : "this private gallery";
+
+  if (access === "password_required") {
     return (
       <GatePanel
         eyebrow="PRIVATE GALLERY"
@@ -222,27 +409,114 @@ export function ShareAccessGate({
   }
 
   if (access === "magic_link_required") {
+    if (magicStep === "sent" && magicSent) {
+      return (
+        <MagicLinkSentPanel
+          sent={magicSent}
+          resending={submitting}
+          cooldownSeconds={cooldownSeconds}
+          resendError={error}
+          onResend={() => void handleMagicResend()}
+          onTryDifferentEmail={() => {
+            setError(null);
+            setCooldownSeconds(0);
+            setMagicStep("email");
+          }}
+          onPasteToken={() => {
+            setError(null);
+            setMagicStep("token");
+          }}
+        />
+      );
+    }
+
+    if (magicStep === "token") {
+      return (
+        <GatePanel
+          eyebrow="PRIVATE GALLERY"
+          title={preview?.title ?? "Unlock with your invitation"}
+          description="This private gallery requires a personal one-time invitation token. Open the link from your invitation or paste your token below."
+        >
+          <form onSubmit={handleMagicTokenSubmit} className="share-gate-form" noValidate>
+            <Field
+              label="Invitation token"
+              htmlFor="share-magic-token"
+              error={error ?? undefined}
+            >
+              <Input
+                id="share-magic-token"
+                type="text"
+                value={token}
+                onChange={(event) => {
+                  setToken(event.target.value);
+                  if (error) {
+                    setError(null);
+                  }
+                }}
+                required
+                disabled={submitting}
+                invalid={Boolean(error)}
+                placeholder="Paste invitation token"
+              />
+            </Field>
+
+            <Button
+              type="submit"
+              variant="primary"
+              loading={submitting}
+              className="share-gate-submit"
+              iconRight={<ArrowRightIcon />}
+            >
+              Open folio
+            </Button>
+          </form>
+
+          <div className="share-gate-disclosure">
+            <button
+              type="button"
+              className="share-gate-text-action"
+              onClick={() => {
+                setError(null);
+                setMagicStep("email");
+              }}
+              disabled={submitting}
+            >
+              Need a new link? Request one by email
+            </button>
+          </div>
+        </GatePanel>
+      );
+    }
+
     return (
       <GatePanel
         eyebrow="PRIVATE GALLERY"
         title={preview?.title ?? "Unlock with your invitation"}
-        description="This private gallery requires a personal one-time invitation token. Open the link from your invitation or paste your token below."
+        description={`Enter your invited email address to receive a one-time sign-in link for ${albumLabel}.`}
       >
-        <form onSubmit={handleMagicSubmit} className="share-gate-form" noValidate>
+        <form onSubmit={handleMagicEmailSubmit} className="share-gate-form" noValidate>
           <Field
-            label="Invitation token"
-            htmlFor="share-magic-token"
+            label="Email address"
+            htmlFor="share-magic-email"
             error={error ?? undefined}
           >
             <Input
-              id="share-magic-token"
-              type="text"
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
+              id="share-magic-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (error) {
+                  setError(null);
+                }
+              }}
+              autoFocus
               required
               disabled={submitting}
               invalid={Boolean(error)}
-              placeholder="Paste invitation token"
+              placeholder="Enter your invited email address"
             />
           </Field>
 
@@ -253,9 +527,23 @@ export function ShareAccessGate({
             className="share-gate-submit"
             iconRight={<ArrowRightIcon />}
           >
-            Open folio
+            Send sign-in link
           </Button>
         </form>
+
+        <div className="share-gate-disclosure">
+          <button
+            type="button"
+            className="share-gate-text-action"
+            onClick={() => {
+              setError(null);
+              setMagicStep("token");
+            }}
+            disabled={submitting}
+          >
+            Have a token or link already? Paste access token
+          </button>
+        </div>
       </GatePanel>
     );
   }

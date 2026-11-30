@@ -32,7 +32,7 @@ export function getShareAdminService(): ShareAdminService {
     audit: getAuditRepository(),
     onMagicLinkIssued: async ({ shareId, slug, link }) => {
       if (!isSmtpConfigured()) {
-        return;
+        return false;
       }
 
       const share = await getShareRepository().findBySlug(slug).catch(() => null);
@@ -45,6 +45,7 @@ export function getShareAdminService(): ShareAdminService {
         shareId,
         recipientId: link.recipientId,
       });
+      return true;
     },
   });
   return adminService;

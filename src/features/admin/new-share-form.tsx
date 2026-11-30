@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import type { Photo } from "@/contracts/album";
-import type { CreateShareResponse, ShareMode } from "@/contracts/share";
+import type { CreateShareResponse, IssuedMagicLink, ShareMode } from "@/contracts/share";
 import { listAlbumPhotosAction } from "@/app/admin/albums/actions";
 import { createShareAction } from "@/app/admin/shares/actions";
 import {
@@ -31,6 +31,7 @@ import {
   type ShareComposerErrors,
 } from "./share-composer";
 import { SharePhotoPicker } from "./share-photo-picker";
+import "./share-smtp-notice.css";
 
 export interface ShareComposerAlbumOption {
   id: string;
@@ -51,6 +52,107 @@ export interface NewShareFormProps {
   };
   /** YYYY-MM-DD computed on the server so SSR and hydration match. */
   todayDate: string;
+  /** Whether outbound SMTP email delivery is configured on the server. */
+  smtpConfigured?: boolean;
+}
+
+export function magicLinkStatusLabel(link: Pick<IssuedMagicLink, "emailed">): string {
+  return link.emailed ? "Emailed via SMTP" : "Copy link — SMTP not configured";
+}
+
+export function describeMagicLinkCreation(links: readonly Pick<IssuedMagicLink, "emailed">[]): string {
+  const emailedCount = links.filter((link) => link.emailed === true).length;
+  if (emailedCount === links.length && links.length > 0) {
+    return "One-time links have been emailed via SMTP. Copy any link below if you want a backup — raw tokens cannot be viewed again after leaving this page.";
+  }
+  if (emailedCount > 0) {
+    return "Some recipient links were emailed via SMTP and others must be copied manually. Raw tokens cannot be viewed again after leaving this page.";
+  }
+  return "Copy and share these one-time links manually. Raw tokens cannot be viewed again after leaving this page.";
+}
+
+export function MagicLinkSmtpNotice({ smtpConfigured }: { smtpConfigured: boolean }) {
+  return (
+    <div
+      className={`share-smtp-notice ${smtpConfigured ? "is-enabled" : "is-manual"}`}
+      role="status"
+    >
+      <svg
+        className="share-smtp-notice-icon"
+        viewBox="0 0 20 20"
+        fill="none"
+        aria-hidden="true"
+      >
+        <rect x="2.5" y="4" width="15" height="12" stroke="currentColor" strokeWidth="1.5" />
+        <path
+          d="m3.25 5 6.75 5.25L16.75 5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="share-smtp-notice-copy">
+        <p className="share-smtp-notice-title">
+          {smtpConfigured
+            ? "Magic links will be emailed automatically via SMTP"
+            : "SMTP not configured — copy & share links manually"}
+        </p>
+        <p className="share-smtp-notice-body">
+          {smtpConfigured
+            ? "Each invited recipient receives a personal one-time sign-in link by email when you create this share. You can still copy any link manually afterwards."
+            : "Outbound email is not enabled on this server. After creating this share, copy each recipient's one-time link and send it manually."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export interface IssuedMagicLinksSectionProps {
+  links: readonly IssuedMagicLink[];
+  copiedKey: string | null;
+  onCopy: (key: string, url: string) => void;
+}
+
+export function IssuedMagicLinksSection({
+  links,
+  copiedKey,
+  onCopy,
+}: IssuedMagicLinksSectionProps) {
+  return (
+    <Fieldset
+      legend="Recipient magic links"
+      description="Each recipient link is valid for a single sign-in exchange."
+    >
+      <div className="admin-folder-list">
+        {links.map((link) => {
+          const isEmailed = link.emailed === true;
+          return (
+            <div key={link.recipientId} className="admin-folder-row">
+              <div className="admin-table-primary">
+                <div className="share-smtp-recipient-head">
+                  <strong>{link.email}</strong>
+                  <span
+                    className={`share-smtp-delivery-tag ${isEmailed ? "is-emailed" : "is-manual"}`}
+                  >
+                    {magicLinkStatusLabel(link)}
+                  </span>
+                </div>
+                <code className="admin-table-sub">{link.url}</code>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onCopy(link.recipientId, link.url)}
+              >
+                {copiedKey === link.recipientId ? "Copied" : "Copy link"}
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+    </Fieldset>
+  );
 }
 
 export function NewShareForm({
@@ -58,6 +160,7 @@ export function NewShareForm({
   initialAlbumId,
   orgDefaults,
   todayDate,
+  smtpConfigured = false,
 }: NewShareFormProps) {
   const router = useRouter();
   const initialAlbum =
@@ -252,7 +355,7 @@ export function NewShareForm({
             </h1>
             <p className="auth-lede">
               {hasMagicLinks
-                ? "Copy and send these one-time links now. Raw tokens cannot be viewed again after leaving this page."
+                ? describeMagicLinkCreation(createdResult.links)
                 : "The gallery link is ready. You can adjust its settings or photo subset at any time."}
             </p>
           </div>
@@ -302,28 +405,11 @@ export function NewShareForm({
         </Alert>
 
         {hasMagicLinks && (
-          <Fieldset
-            legend="Recipient magic links"
-            description="Each recipient link is valid for a single sign-in exchange."
-          >
-            <div className="admin-folder-list">
-              {createdResult.links.map((link) => (
-                <div key={link.recipientId} className="admin-folder-row">
-                  <div className="admin-table-primary">
-                    <strong>{link.email}</strong>
-                    <code className="admin-table-sub">{link.url}</code>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void handleCopy(link.recipientId, link.url)}
-                  >
-                    {copiedKey === link.recipientId ? "Copied" : "Copy link"}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </Fieldset>
+          <IssuedMagicLinksSection
+            links={createdResult.links}
+            copiedKey={copiedKey}
+            onCopy={(key, url) => void handleCopy(key, url)}
+          />
         )}
       </section>
     );
@@ -452,26 +538,34 @@ export function NewShareForm({
           )}
 
           {mode === "magic_link" && (
-            <Field
-              htmlFor="share-recipients"
-              label="Recipients"
-              optionalLabel="Optional"
-              hint="Comma or newline separated emails. Each gets a one-time link immediately after creation."
-              error={errors.recipients}
-            >
-              <Textarea
-                id="share-recipients"
-                rows={3}
-                value={recipientsText}
-                disabled={submitting}
-                invalid={Boolean(errors.recipients)}
-                placeholder="client@example.com, partner@example.com"
-                onChange={(event) => {
-                  setRecipientsText(event.target.value);
-                  setErrors((prev) => ({ ...prev, recipients: undefined }));
-                }}
-              />
-            </Field>
+            <>
+              <MagicLinkSmtpNotice smtpConfigured={smtpConfigured} />
+
+              <Field
+                htmlFor="share-recipients"
+                label="Recipients"
+                optionalLabel="Optional"
+                hint={
+                  smtpConfigured
+                    ? "Comma or newline separated emails. Each recipient will be emailed a one-time link automatically via SMTP."
+                    : "Comma or newline separated emails. Each gets a one-time link to copy and share manually after creation."
+                }
+                error={errors.recipients}
+              >
+                <Textarea
+                  id="share-recipients"
+                  rows={3}
+                  value={recipientsText}
+                  disabled={submitting}
+                  invalid={Boolean(errors.recipients)}
+                  placeholder="client@example.com, partner@example.com"
+                  onChange={(event) => {
+                    setRecipientsText(event.target.value);
+                    setErrors((prev) => ({ ...prev, recipients: undefined }));
+                  }}
+                />
+              </Field>
+            </>
           )}
         </Fieldset>
 
