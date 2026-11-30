@@ -14,6 +14,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Alert, Button, Field, Input, Switch, Tabs } from "@/components/ui";
 
 import "./share-settings-analytics.css";
+import { DerivedPaletteStrip } from "./derived-palette-strip";
 import {
   BRAND_INK_HEX,
   BRAND_SURFACE_HEX,
@@ -602,6 +603,9 @@ export function SettingsForm({
                                   {trimmedAccent ? "" : "Default accent · "}
                                   {contrastReport.message}
                                 </p>
+                                {trimmedAccent && contrastReport.passesAA && (
+                                  <DerivedPaletteStrip accentHex={contrastReport.hex} />
+                                )}
                               </div>
                             ) : (
                               <p className="settings-contrast-note">

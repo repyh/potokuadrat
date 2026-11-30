@@ -55,6 +55,12 @@ describe("ShareGateChrome (C1 header/footer)", () => {
     );
 
     expect(withoutFooter).not.toContain("Powered by Potokuadrat");
+    expect(withoutFooter).not.toContain("--brand-accent:");
+    expect(withFooter).toContain("--brand-accent:#d9ef63");
+    expect(withFooter).toContain("--brand-ink:");
+    expect(withFooter).toContain("--brand-ground:");
+    expect(withFooter).toContain("--brand-surface:");
+    expect(withFooter).toContain("--brand-accent-ink:");
   });
 });
 

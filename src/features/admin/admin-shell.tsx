@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { toBrandCssVars } from "@/contracts/branding";
 import { Button } from "@/components/ui";
 import type { UserRole } from "@/contracts/team";
 
@@ -11,6 +12,7 @@ import "./shell-parity.css";
 
 export interface AdminShellProps {
   organizationName: string;
+  brandAccent?: string | null;
   userName: string;
   userEmail: string;
   userRole?: UserRole;
@@ -32,6 +34,7 @@ function formatRoleLabel(role: UserRole): string {
 
 export function AdminShell({
   organizationName,
+  brandAccent = null,
   userName,
   userEmail,
   userRole = "admin",
@@ -39,6 +42,7 @@ export function AdminShell({
   children,
 }: AdminShellProps) {
   const pathname = usePathname();
+  const brandStyle = toBrandCssVars(brandAccent) as CSSProperties | undefined;
   const orgInitial = organizationName.trim().charAt(0).toUpperCase() || "P";
   const userInitial =
     userName.trim().charAt(0).toUpperCase() ||
@@ -50,7 +54,7 @@ export function AdminShell({
   );
 
   return (
-    <div className="admin-shell">
+    <div className="admin-shell" style={brandStyle}>
       <aside className="admin-spine" aria-label="Organizer navigation">
         <div className="admin-spine-top">
           <Link href="/admin" className="admin-spine-brand">

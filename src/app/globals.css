@@ -14,6 +14,8 @@
   --paper: #f8f8f0;
   --surface: #f8f8f0;
   --accent: #d9ef63;
+  --accent-ink: #183c34;
+  --accent-border: var(--accent);
   --quiet: #50675d;
   --line: #c6d0c3;
   --rule: #c6d0c3;
@@ -69,15 +71,31 @@ input[type="color"]:focus-visible,
 }
 
 ::selection {
-  background: var(--brand-accent, var(--accent));
-  color: var(--brand-ink, var(--ink));
+  background: var(--accent);
+  color: var(--accent-ink, var(--ink));
+}
+
+.folio-frame,
+.admin-shell,
+.auth-shell,
+.brand-theme {
+  --accent: var(--brand-accent, #d9ef63);
+  --accent-ink: var(--brand-accent-ink, #183c34);
+  --accent-border: var(--brand-accent-border, var(--accent));
+  --ink: var(--brand-ink, #183c34);
+  --quiet: var(--brand-quiet, #50675d);
+  --line: var(--brand-line, #c6d0c3);
+  --rule: var(--brand-line, #c6d0c3);
+  --ground: var(--brand-ground, var(--brand-paper, #e9eee2));
+  --paper: var(--brand-surface, #f8f8f0);
+  --surface: var(--brand-surface, #f8f8f0);
+  --success: var(--brand-success, var(--ink));
+  --success-surface: var(--brand-success-surface, #eef4eb);
+  color: var(--ink);
+  accent-color: var(--ink);
 }
 
 .folio-frame {
-  --accent: var(--brand-accent, #d9ef63);
-  --ink: var(--brand-ink, #183c34);
-  --ground: var(--brand-paper, #e9eee2);
-  --paper: var(--brand-surface, #f8f8f0);
   display: block;
   width: 100%;
   min-height: 100svh;
@@ -126,7 +144,8 @@ input[type="color"]:focus-visible,
   place-items: center;
   overflow: hidden;
   background: var(--accent);
-  color: var(--ink);
+  color: var(--accent-ink, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--paper) 22%, var(--accent-border, var(--accent)));
   font-family: var(--font-display);
   font-size: 22px;
 }
@@ -269,8 +288,9 @@ input[type="color"]:focus-visible,
   justify-content: center;
   gap: 18px;
   padding: 0 22px;
+  border: 1px solid var(--accent-border, var(--accent));
   background: var(--accent);
-  color: var(--ink);
+  color: var(--accent-ink, var(--ink));
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
@@ -468,8 +488,8 @@ select {
 
 .ui-btn-primary {
   background: var(--accent);
-  color: var(--ink);
-  border-color: var(--accent);
+  color: var(--accent-ink, var(--ink));
+  border-color: var(--accent-border, var(--accent));
 }
 
 .ui-btn-primary:hover:not(:disabled) {
@@ -766,7 +786,7 @@ select {
   inset: 2px;
   width: 14px;
   height: 14px;
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 82%, var(--paper));
   opacity: 0;
   pointer-events: none;
 }
@@ -1097,9 +1117,9 @@ select {
   gap: 8px;
   min-height: 34px;
   padding: 0 12px;
-  border: 0;
+  border: 1px solid var(--accent-border, var(--accent));
   background: var(--accent);
-  color: var(--ink);
+  color: var(--accent-ink, var(--ink));
   font-family: var(--font-body);
   font-size: 12px;
   font-weight: 700;
@@ -2170,7 +2190,7 @@ select {
 }
 
 .share-dest.is-active .share-dest-marker {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 82%, var(--paper));
 }
 
 .share-dest-count {
@@ -2511,9 +2531,9 @@ select {
 }
 
 .share-lightbox-btn-primary {
-  border-color: var(--accent);
+  border-color: var(--accent-border, var(--accent));
   background: var(--accent);
-  color: var(--ink);
+  color: var(--accent-ink, var(--ink));
 }
 
 .share-lightbox-stage {
@@ -3293,7 +3313,7 @@ select {
   left: 8px;
   padding: 3px 7px;
   background: var(--accent);
-  color: var(--ink);
+  color: var(--accent-ink, var(--ink));
   border: 1px solid var(--ink);
   font-size: 11px;
   font-weight: 600;

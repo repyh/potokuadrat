@@ -186,7 +186,7 @@
 }
 
 .share-topbar-dest.is-active .share-topbar-marker {
-  background: var(--brand-accent, var(--accent));
+  background: color-mix(in srgb, var(--accent) 82%, var(--paper));
 }
 
 .share-topbar-dest-count {
@@ -448,9 +448,9 @@
 }
 
 .share-batch-btn-primary {
-  border-color: var(--brand-accent, var(--accent));
+  border-color: var(--accent-border, var(--brand-accent, var(--accent)));
   background: var(--brand-accent, var(--accent));
-  color: var(--ink);
+  color: var(--accent-ink, var(--ink));
 }
 
 .share-batch-btn-primary:hover:not(:disabled) {
@@ -726,9 +726,9 @@
   }
 
   .share-mobile-drawer-controls .share-select-toggle.is-active {
-    border-color: var(--brand-accent, var(--accent));
+    border-color: var(--accent-border, var(--brand-accent, var(--accent)));
     background: var(--brand-accent, var(--accent));
-    color: var(--ink);
+    color: var(--accent-ink, var(--ink));
   }
 
   .share-mobile-drawer-controls .share-sort-select {

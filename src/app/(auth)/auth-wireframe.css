@@ -119,7 +119,7 @@
   width: 5px;
   height: 5px;
   flex: 0 0 auto;
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 82%, var(--paper));
 }
 
 .setup-brand-foot {
