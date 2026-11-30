@@ -17,12 +17,15 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   // A failed lookup must not take the whole shell down: the name falls back and
   // the page's own query surfaces the error inside the segment boundary.
-  let organization: { name: string; title: string | null; accent: string | null } | undefined;
+  let organization:
+    | { name: string; title: string | null; logo: string | null; accent: string | null }
+    | undefined;
   try {
     [organization] = await getDb()
       .select({
         name: organizations.name,
         title: organizations.title,
+        logo: organizations.logo,
         accent: organizations.accent,
       })
       .from(organizations)
@@ -37,6 +40,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   return (
     <AdminShell
       organizationName={organizationName}
+      brandLogo={organization?.logo ?? null}
       brandAccent={organization?.accent ?? null}
       userName={session.user.name}
       userEmail={session.user.email}

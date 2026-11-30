@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { toBrandCssVars } from "@/contracts/branding";
+import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui";
 import type { UserRole } from "@/contracts/team";
 
@@ -12,6 +13,7 @@ import "./shell-parity.css";
 
 export interface AdminShellProps {
   organizationName: string;
+  brandLogo?: string | null;
   brandAccent?: string | null;
   userName: string;
   userEmail: string;
@@ -34,6 +36,7 @@ function formatRoleLabel(role: UserRole): string {
 
 export function AdminShell({
   organizationName,
+  brandLogo = null,
   brandAccent = null,
   userName,
   userEmail,
@@ -43,7 +46,6 @@ export function AdminShell({
 }: AdminShellProps) {
   const pathname = usePathname();
   const brandStyle = toBrandCssVars(brandAccent) as CSSProperties | undefined;
-  const orgInitial = organizationName.trim().charAt(0).toUpperCase() || "P";
   const userInitial =
     userName.trim().charAt(0).toUpperCase() ||
     userEmail.trim().charAt(0).toUpperCase() ||
@@ -58,9 +60,7 @@ export function AdminShell({
       <aside className="admin-spine" aria-label="Organizer navigation">
         <div className="admin-spine-top">
           <Link href="/admin" className="admin-spine-brand">
-            <span className="brand-stamp" aria-hidden="true">
-              {orgInitial}
-            </span>
+            <BrandMark title={organizationName} logo={brandLogo} />
             <span className="admin-spine-org">{organizationName}</span>
           </Link>
 
