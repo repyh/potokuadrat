@@ -22,8 +22,7 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui";
-import { BrandMark } from "@/components/brand-mark";
-
+import { BrandingOverrideFields } from "./branding-override-fields";
 import {
   validateAndBuildShareInput,
   type ExpiryChoice,
@@ -629,98 +628,37 @@ export function NewShareForm({
           legend="4 · Branding override"
           description={`Leave blank to inherit organization defaults (${orgDefaults.title || orgDefaults.name}).`}
         >
-          <div className="specimen-form-grid">
-            <Field
-              htmlFor="share-branding-title"
-              label="Gallery title override"
-              optionalLabel="Optional"
-              error={errors.brandingTitle}
-            >
-              <Input
-                id="share-branding-title"
-                value={brandingTitle}
-                maxLength={120}
-                disabled={submitting}
-                invalid={Boolean(errors.brandingTitle)}
-                placeholder={orgDefaults.title || orgDefaults.name}
-                onChange={(event) => {
-                  setBrandingTitle(event.target.value);
-                  setErrors((prev) => ({ ...prev, brandingTitle: undefined }));
-                }}
-              />
-            </Field>
-
-            <Field
-              htmlFor="share-branding-logo"
-              label="Logo URL override"
-              optionalLabel="Optional"
-              hint={orgDefaults.logo ? "Leave blank to inherit the organization logo." : "Leave blank to use the title initial."}
-              error={errors.brandingLogo}
-            >
-              <div className="brand-preview-row">
-                <BrandMark
-                  title={brandingTitle || orgDefaults.title || orgDefaults.name}
-                  logo={brandingLogo || orgDefaults.logo}
-                />
-                <Input
-                  id="share-branding-logo"
-                  value={brandingLogo}
-                  maxLength={2000}
-                  disabled={submitting}
-                  invalid={Boolean(errors.brandingLogo)}
-                  placeholder={orgDefaults.logo ?? "https://example.com/logo.png"}
-                  onChange={(event) => {
-                    setBrandingLogo(event.target.value);
-                    setErrors((prev) => ({ ...prev, brandingLogo: undefined }));
-                  }}
-                />
-              </div>
-            </Field>
-
-            <Field
-              htmlFor="share-branding-accent"
-              label="Accent hex color"
-              optionalLabel="Optional"
-              hint={orgDefaults.accent ? `Organization default: ${orgDefaults.accent}` : "Format: #rrggbb"}
-              error={errors.brandingAccent}
-            >
-              <Input
-                id="share-branding-accent"
-                value={brandingAccent}
-                maxLength={7}
-                disabled={submitting}
-                invalid={Boolean(errors.brandingAccent)}
-                placeholder={orgDefaults.accent ?? "#b4532a"}
-                onChange={(event) => {
-                  setBrandingAccent(event.target.value);
-                  setErrors((prev) => ({ ...prev, brandingAccent: undefined }));
-                }}
-              />
-            </Field>
-          </div>
-
-          <Field
-            htmlFor="share-branding-welcome"
-            label="Welcome message"
-            optionalLabel="Optional"
-            hint="Shown in the client folio introduction when set."
-            error={errors.brandingWelcomeMessage}
-          >
-            <Textarea
-              id="share-branding-welcome"
-              rows={3}
-              value={brandingWelcomeMessage}
-              maxLength={500}
-              currentLength={brandingWelcomeMessage.length}
-              disabled={submitting}
-              invalid={Boolean(errors.brandingWelcomeMessage)}
-              placeholder="Write a brief note for guests opening this gallery…"
-              onChange={(event) => {
-                setBrandingWelcomeMessage(event.target.value);
-                setErrors((prev) => ({ ...prev, brandingWelcomeMessage: undefined }));
-              }}
-            />
-          </Field>
+          <BrandingOverrideFields
+            idPrefix="share"
+            title={brandingTitle}
+            logo={brandingLogo}
+            accent={brandingAccent}
+            welcomeMessage={brandingWelcomeMessage}
+            orgDefaults={orgDefaults}
+            disabled={submitting}
+            errors={{
+              title: errors.brandingTitle,
+              logo: errors.brandingLogo,
+              accent: errors.brandingAccent,
+              welcomeMessage: errors.brandingWelcomeMessage,
+            }}
+            onChangeTitle={(value) => {
+              setBrandingTitle(value);
+              setErrors((prev) => ({ ...prev, brandingTitle: undefined }));
+            }}
+            onChangeLogo={(value) => {
+              setBrandingLogo(value);
+              setErrors((prev) => ({ ...prev, brandingLogo: undefined }));
+            }}
+            onChangeAccent={(value) => {
+              setBrandingAccent(value);
+              setErrors((prev) => ({ ...prev, brandingAccent: undefined }));
+            }}
+            onChangeWelcomeMessage={(value) => {
+              setBrandingWelcomeMessage(value);
+              setErrors((prev) => ({ ...prev, brandingWelcomeMessage: undefined }));
+            }}
+          />
         </Fieldset>
 
         <Fieldset

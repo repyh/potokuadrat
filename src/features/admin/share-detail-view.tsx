@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import type { Photo } from "@/contracts/album";
-import type { BrandingOverride } from "@/contracts/branding";
 import type {
   DownloadQuality,
   IssuedMagicLink,
@@ -32,10 +31,13 @@ import {
   Input,
   RadioGroup,
   Switch,
-  Textarea,
 } from "@/components/ui";
-import { BrandMark } from "@/components/brand-mark";
 
+import {
+  validateAndBuildBrandingOverride,
+  type BrandingValidationErrors,
+} from "./branding-override";
+import { BrandingOverrideFields } from "./branding-override-fields";
 import { formatCount, formatDay, formatRelative } from "./format";
 import { SharePhotoPicker } from "./share-photo-picker";
 import { ShareRevokeDialog } from "./share-revoke-dialog";
@@ -128,6 +130,7 @@ export function ShareDetailView({
   const [brandingWelcome, setBrandingWelcome] = useState(
     initialShare.branding?.welcomeMessage ?? "",
   );
+  const [brandingErrors, setBrandingErrors] = useState<BrandingValidationErrors>({});
   const [metadataPolicy, setMetadataPolicy] = useState<MetadataChoice>(
     initialShare.stripMetadata === null
       ? "inherit"
@@ -365,33 +368,30 @@ export function ShareDetailView({
       return;
     }
 
-    const branding: BrandingOverride = {};
-    const trimmedTitle = brandingTitle.trim();
-    const trimmedLogo = brandingLogo.trim();
-    const trimmedAccent = brandingAccent.trim();
-    const trimmedWelcome = brandingWelcome.trim();
+    const validated = validateAndBuildBrandingOverride({
+      title: brandingTitle,
+      logo: brandingLogo,
+      accent: brandingAccent,
+      welcomeMessage: brandingWelcome,
+    });
 
-    if (trimmedAccent && !/^#[0-9a-fA-F]{6}$/.test(trimmedAccent)) {
+    if (!validated.ok) {
+      setBrandingErrors(validated.errors);
+      const firstError =
+        validated.errors.logo ??
+        validated.errors.accent ??
+        validated.errors.title ??
+        validated.errors.welcomeMessage ??
+        "Check the branding override fields and try again.";
       setFeedback({
         tone: "danger",
-        title: "Check the accent color",
-        message: "Use a six-digit hex color like #b4532a.",
+        title: "Check branding overrides",
+        message: firstError,
       });
       return;
     }
 
-    if (trimmedTitle) {
-      branding.title = trimmedTitle;
-    }
-    if (trimmedLogo) {
-      branding.logo = trimmedLogo;
-    }
-    if (trimmedAccent) {
-      branding.accent = trimmedAccent;
-    }
-    if (trimmedWelcome) {
-      branding.welcomeMessage = trimmedWelcome;
-    }
+    setBrandingErrors({});
 
     const stripMetadata =
       metadataPolicy === "inherit" ? null : metadataPolicy === "strip";
@@ -399,7 +399,7 @@ export function ShareDetailView({
     setSavingBranding(true);
     setFeedback(null);
     const result = await updateShareAction(share.id, {
-      branding: Object.keys(branding).length > 0 ? branding : null,
+      branding: validated.branding,
       stripMetadata,
     });
     setSavingBranding(false);
@@ -765,77 +765,32 @@ export function ShareDetailView({
         description={`Override organization defaults (${orgDefaults.title || orgDefaults.name}) or the thumbnail metadata policy for this link.`}
       >
         <form onSubmit={handleSaveBranding} className="admin-dialog-stack" noValidate>
-          <div className="specimen-form-grid">
-            <Field
-              htmlFor="detail-branding-title"
-              label="Gallery title override"
-              optionalLabel="Optional"
-            >
-              <Input
-                id="detail-branding-title"
-                value={brandingTitle}
-                maxLength={120}
-                disabled={savingBranding}
-                placeholder={orgDefaults.title || orgDefaults.name}
-                onChange={(event) => setBrandingTitle(event.target.value)}
-              />
-            </Field>
-
-            <Field
-              htmlFor="detail-branding-logo"
-              label="Logo URL override"
-              optionalLabel="Optional"
-              hint={orgDefaults.logo ? "Leave blank to inherit the organization logo." : "Leave blank to use the title initial."}
-            >
-              <div className="brand-preview-row">
-                <BrandMark
-                  title={brandingTitle || orgDefaults.title || orgDefaults.name}
-                  logo={brandingLogo || orgDefaults.logo}
-                />
-                <Input
-                  id="detail-branding-logo"
-                  value={brandingLogo}
-                  maxLength={2000}
-                  disabled={savingBranding}
-                  placeholder={orgDefaults.logo ?? "https://example.com/logo.png"}
-                  onChange={(event) => setBrandingLogo(event.target.value)}
-                />
-              </div>
-            </Field>
-
-            <Field
-              htmlFor="detail-branding-accent"
-              label="Accent hex color"
-              optionalLabel="Optional"
-              hint={orgDefaults.accent ? `Organization default: ${orgDefaults.accent}` : "Format: #rrggbb"}
-            >
-              <Input
-                id="detail-branding-accent"
-                value={brandingAccent}
-                maxLength={7}
-                disabled={savingBranding}
-                placeholder={orgDefaults.accent ?? "#b4532a"}
-                onChange={(event) => setBrandingAccent(event.target.value)}
-              />
-            </Field>
-          </div>
-
-          <Field
-            htmlFor="detail-branding-welcome"
-            label="Welcome message"
-            optionalLabel="Optional"
-          >
-            <Textarea
-              id="detail-branding-welcome"
-              rows={3}
-              value={brandingWelcome}
-              maxLength={500}
-              currentLength={brandingWelcome.length}
-              disabled={savingBranding}
-              placeholder="Write a brief note for guests opening this gallery…"
-              onChange={(event) => setBrandingWelcome(event.target.value)}
-            />
-          </Field>
+          <BrandingOverrideFields
+            idPrefix="detail"
+            title={brandingTitle}
+            logo={brandingLogo}
+            accent={brandingAccent}
+            welcomeMessage={brandingWelcome}
+            orgDefaults={orgDefaults}
+            disabled={savingBranding}
+            errors={brandingErrors}
+            onChangeTitle={(value) => {
+              setBrandingTitle(value);
+              setBrandingErrors((prev) => ({ ...prev, title: undefined }));
+            }}
+            onChangeLogo={(value) => {
+              setBrandingLogo(value);
+              setBrandingErrors((prev) => ({ ...prev, logo: undefined }));
+            }}
+            onChangeAccent={(value) => {
+              setBrandingAccent(value);
+              setBrandingErrors((prev) => ({ ...prev, accent: undefined }));
+            }}
+            onChangeWelcomeMessage={(value) => {
+              setBrandingWelcome(value);
+              setBrandingErrors((prev) => ({ ...prev, welcomeMessage: undefined }));
+            }}
+          />
 
           <RadioGroup
             name="detail-metadata-policy"

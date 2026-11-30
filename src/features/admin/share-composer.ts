@@ -1,6 +1,7 @@
 import type { Photo } from "@/contracts/album";
-import type { BrandingOverride } from "@/contracts/branding";
 import type { CreateShareInput, DownloadQuality, ShareMode } from "@/contracts/share";
+
+import { validateAndBuildBrandingOverride } from "./branding-override";
 
 export type MetadataPolicyChoice = "inherit" | "strip" | "keep";
 export type ExpiryChoice = "never" | "date";
@@ -129,7 +130,6 @@ export function filterAlbumPhotos(
 
 const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_INPUT_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 export function parseRecipients(raw: string): string[] {
   const seen = new Set<string>();
@@ -209,22 +209,25 @@ export function validateAndBuildShareInput(
     }
   }
 
-  const title = draft.brandingTitle.trim();
-  const logo = draft.brandingLogo.trim();
-  const accent = draft.brandingAccent.trim();
-  const welcomeMessage = draft.brandingWelcomeMessage.trim();
-
-  if (title.length > 120) {
-    errors.brandingTitle = "Keep the title under 120 characters.";
-  }
-  if (logo.length > 2000) {
-    errors.brandingLogo = "Keep the logo URL under 2000 characters.";
-  }
-  if (accent && !HEX_COLOR_PATTERN.test(accent)) {
-    errors.brandingAccent = "Use a six-digit hex color like #b4532a.";
-  }
-  if (welcomeMessage.length > 500) {
-    errors.brandingWelcomeMessage = "Keep the welcome note under 500 characters.";
+  const brandingResult = validateAndBuildBrandingOverride({
+    title: draft.brandingTitle,
+    logo: draft.brandingLogo,
+    accent: draft.brandingAccent,
+    welcomeMessage: draft.brandingWelcomeMessage,
+  });
+  if (!brandingResult.ok) {
+    if (brandingResult.errors.title) {
+      errors.brandingTitle = brandingResult.errors.title;
+    }
+    if (brandingResult.errors.logo) {
+      errors.brandingLogo = brandingResult.errors.logo;
+    }
+    if (brandingResult.errors.accent) {
+      errors.brandingAccent = brandingResult.errors.accent;
+    }
+    if (brandingResult.errors.welcomeMessage) {
+      errors.brandingWelcomeMessage = brandingResult.errors.welcomeMessage;
+    }
   }
 
   let frozenPhotoIds: string[] | null = null;
@@ -236,22 +239,8 @@ export function validateAndBuildShareInput(
     }
   }
 
-  if (Object.keys(errors).length > 0) {
+  if (Object.keys(errors).length > 0 || !brandingResult.ok) {
     return { ok: false, errors };
-  }
-
-  const branding: BrandingOverride = {};
-  if (title) {
-    branding.title = title;
-  }
-  if (logo) {
-    branding.logo = logo;
-  }
-  if (accent) {
-    branding.accent = accent;
-  }
-  if (welcomeMessage) {
-    branding.welcomeMessage = welcomeMessage;
   }
 
   const stripMetadata =
@@ -263,7 +252,7 @@ export function validateAndBuildShareInput(
     allowDownload: draft.allowDownload,
     ...(draft.allowDownload ? { allowedQualities } : {}),
     stripMetadata,
-    branding: Object.keys(branding).length > 0 ? branding : null,
+    branding: brandingResult.branding,
     photoIds: draft.photoScope === "frozen" ? frozenPhotoIds : null,
     ...(draft.mode === "password" ? { password: draft.password } : {}),
     ...(draft.mode === "magic_link" && recipients.length > 0 ? { recipients } : {}),

@@ -112,18 +112,26 @@ describe("validateAndBuildShareInput", () => {
     }
   });
 
-  it("maps tri-state metadata policy and validates optional branding overrides", () => {
+  it("maps tri-state metadata policy and validates optional branding overrides (upload-only logo)", () => {
     const badColor = validateAndBuildShareInput(baseDraft({ brandingAccent: "terracotta" }));
     expect(badColor.ok).toBe(false);
     if (!badColor.ok) {
       expect(badColor.errors.brandingAccent).toBeDefined();
     }
 
+    const externalLogo = validateAndBuildShareInput(
+      baseDraft({ brandingLogo: "https://example.com/logo.png" }),
+    );
+    expect(externalLogo.ok).toBe(false);
+    if (!externalLogo.ok) {
+      expect(externalLogo.errors.brandingLogo).toBeDefined();
+    }
+
     const ok = validateAndBuildShareInput(
       baseDraft({
         metadataPolicy: "keep",
         brandingTitle: "  Lina & Bima  ",
-        brandingLogo: " https://example.com/logo.png ",
+        brandingLogo: " /api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png ",
         brandingAccent: " #b4532a ",
         brandingWelcomeMessage: "  Welcome home.  ",
       }),
@@ -133,7 +141,7 @@ describe("validateAndBuildShareInput", () => {
       expect(ok.input.stripMetadata).toBe(false);
       expect(ok.input.branding).toEqual({
         title: "Lina & Bima",
-        logo: "https://example.com/logo.png",
+        logo: "/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png",
         accent: "#b4532a",
         welcomeMessage: "Welcome home.",
       });
