@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import type { GalleryAccess, GalleryPreview } from "@/contracts/share";
 import { Button, Field, Input } from "@/components/ui";
+
+import { SHARE_GATE_HELPER_NOTE, ShareUnavailablePanel } from "./share-gate-chrome";
+import "./client-gate-dialog.css";
 
 export interface ShareAccessGateProps {
   slug: string;
@@ -18,19 +20,62 @@ interface GatePanelProps {
   eyebrow: string;
   title: string;
   description: string;
+  icon?: ReactNode;
   children?: ReactNode;
 }
 
-function GatePanel({ eyebrow, title, description, children }: GatePanelProps) {
+function ArrowRightIcon() {
   return (
-    <div className="auth-page">
-      <section className="auth-panel" aria-labelledby="share-gate-heading">
-        <p className="hero-eyebrow">{eyebrow}</p>
-        <h1 id="share-gate-heading">{title}</h1>
-        <p className="auth-lede">{description}</p>
-        {children}
-      </section>
-    </div>
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3.25 8h9.25M8.75 4.25 12.5 8l-3.75 3.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      className="share-gate-state-icon"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M10 6v4.25l2.75 1.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function GatePanel({ eyebrow, title, description, icon, children }: GatePanelProps) {
+  return (
+    <section className="share-gate-card" aria-labelledby="share-gate-heading">
+      {icon ? (
+        <div className="share-gate-state-head">
+          {icon}
+          <p className="share-gate-eyebrow">{eyebrow}</p>
+        </div>
+      ) : (
+        <p className="share-gate-eyebrow">{eyebrow}</p>
+      )}
+      <h1 id="share-gate-heading" className="share-gate-title">
+        {title}
+      </h1>
+      <p className="share-gate-lede">{description}</p>
+      {children}
+      <p className="share-gate-helper">{SHARE_GATE_HELPER_NOTE}</p>
+    </section>
   );
 }
 
@@ -139,15 +184,15 @@ export function ShareAccessGate({
       ? preview.photographerName
         ? `${preview.title} by ${preview.photographerName}`
         : preview.title
-      : "this photographic folio";
+      : "this private gallery";
 
     return (
       <GatePanel
-        eyebrow={preview?.photographerName ? `Protected folio · ${preview.photographerName}` : "Protected folio"}
-        title={preview?.title ? `Open ${preview.title}` : "Enter share password"}
+        eyebrow="PRIVATE GALLERY"
+        title={preview?.title ?? "Enter share password"}
         description={`Enter the password you were given to open ${albumLabel}.`}
       >
-        <form onSubmit={handlePasswordSubmit} className="auth-form" noValidate>
+        <form onSubmit={handlePasswordSubmit} className="share-gate-form" noValidate>
           <Field label="Password" htmlFor="share-password" error={error ?? undefined}>
             <Input
               id="share-password"
@@ -162,7 +207,13 @@ export function ShareAccessGate({
             />
           </Field>
 
-          <Button type="submit" variant="primary" loading={submitting}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={submitting}
+            className="share-gate-submit"
+            iconRight={<ArrowRightIcon />}
+          >
             Unlock album
           </Button>
         </form>
@@ -173,11 +224,11 @@ export function ShareAccessGate({
   if (access === "magic_link_required") {
     return (
       <GatePanel
-        eyebrow={preview?.photographerName ? `Personal invitation · ${preview.photographerName}` : "Personal invitation"}
-        title={preview?.title ? `Unlock ${preview.title}` : "Unlock with your invitation"}
-        description="This folio requires a personal one-time invitation token. Open the link from your invitation or paste your token below."
+        eyebrow="PRIVATE GALLERY"
+        title={preview?.title ?? "Unlock with your invitation"}
+        description="This private gallery requires a personal one-time invitation token. Open the link from your invitation or paste your token below."
       >
-        <form onSubmit={handleMagicSubmit} className="auth-form" noValidate>
+        <form onSubmit={handleMagicSubmit} className="share-gate-form" noValidate>
           <Field
             label="Invitation token"
             htmlFor="share-magic-token"
@@ -195,7 +246,13 @@ export function ShareAccessGate({
             />
           </Field>
 
-          <Button type="submit" variant="primary" loading={submitting}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={submitting}
+            className="share-gate-submit"
+            iconRight={<ArrowRightIcon />}
+          >
             Open folio
           </Button>
         </form>
@@ -206,26 +263,13 @@ export function ShareAccessGate({
   if (access === "expired") {
     return (
       <GatePanel
-        eyebrow="Share expired"
+        eyebrow="Link expired"
+        icon={<ClockIcon />}
         title={preview?.title ? `${preview.title} has expired` : "This share link has expired"}
-        description="The viewing window for this folio has closed. Contact the photographer or organizer if you need an updated link."
-      >
-        <p className="auth-note">
-          <Link href="/">Return to Potokuadrat</Link>
-        </p>
-      </GatePanel>
+        description="The viewing window for this folio has closed. Ask the photographer for a new link if you still need access."
+      />
     );
   }
 
-  return (
-    <GatePanel
-      eyebrow="Share unavailable"
-      title="This folio is not available"
-      description="This share link does not exist, has been revoked, or the album is still being prepared."
-    >
-      <p className="auth-note">
-        <Link href="/">Return to Potokuadrat</Link>
-      </p>
-    </GatePanel>
-  );
+  return <ShareUnavailablePanel />;
 }

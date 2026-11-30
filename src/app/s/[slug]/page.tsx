@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import type { PhotoPage } from "@/contracts/album";
@@ -14,6 +14,7 @@ import type {
 import { BrandMark } from "@/components/brand-mark";
 import { ShareAccessGate } from "@/features/share/share-access-gate";
 import { ShareGallery } from "@/features/share/share-gallery";
+import { ShareGateChrome } from "@/features/share/share-gate-chrome";
 import { getAnalyticsService } from "@/server/analytics/runtime";
 import { authorizeShareRequest } from "@/server/shares/access-context";
 import { isShareUnavailable, resolveShareAccess } from "@/server/shares/access";
@@ -174,23 +175,46 @@ export default async function SharePage({ params, searchParams }: PageProps) {
     typeof resolvedSearchParams.token === "string" ? resolvedSearchParams.token : null;
 
   const { state, initialPage, initialFavoriteIds, photographerName } = await loadSharePayload(slug);
+
+  if (state.access === "unavailable") {
+    notFound();
+  }
+
   const resolvedBranding = state.album?.resolvedBranding ?? state.resolvedBranding ?? null;
   const brandTitle = resolvedBranding?.title ?? "Potokuadrat";
   const brandLogo = resolvedBranding?.logo ?? null;
   const brandAccent = resolvedBranding?.accent ?? null;
-  const footerEnabled = resolvedBranding?.footerEnabled ?? true;
+  const footerEnabled = resolvedBranding?.footerEnabled ?? state.preview?.footerEnabled ?? true;
   const brandStyle = brandAccent
     ? ({ "--brand-accent": brandAccent } as CSSProperties)
     : undefined;
+
+  if (state.access !== "ok" || !state.album || !state.policy) {
+    return (
+      <ShareGateChrome
+        brandTitle={brandTitle}
+        brandLogo={brandLogo}
+        brandAccent={brandAccent}
+        footerEnabled={footerEnabled}
+      >
+        <ShareAccessGate
+          slug={slug}
+          access={state.access === "ok" ? "unavailable" : state.access}
+          initialToken={initialToken}
+          preview={state.preview ?? null}
+        />
+      </ShareGateChrome>
+    );
+  }
 
   return (
     <main className="folio-frame" style={brandStyle}>
       <header className="site-navbar">
         <div className="navbar-inner">
-          <Link className="navbar-brand" href="/" aria-label={brandTitle}>
+          <div className="navbar-brand" aria-label={brandTitle}>
             <BrandMark title={brandTitle} logo={brandLogo} />
             <span>{brandTitle}</span>
-          </Link>
+          </div>
 
           {photographerName && (
             <div className="navbar-actions">
@@ -201,29 +225,23 @@ export default async function SharePage({ params, searchParams }: PageProps) {
       </header>
 
       <div className="folio-page">
-        {state.access !== "ok" || !state.album || !state.policy ? (
-          <ShareAccessGate
-            slug={slug}
-            access={state.access === "ok" ? "unavailable" : state.access}
-            initialToken={initialToken}
-            preview={state.preview ?? null}
-          />
-        ) : (
-          <ShareGallery
-            slug={slug}
-            album={state.album}
-            policy={state.policy}
-            initialPage={initialPage}
-            initialFavoriteIds={initialFavoriteIds}
-            brandTitle={brandTitle}
-          />
-        )}
+        <ShareGallery
+          slug={slug}
+          album={state.album}
+          policy={state.policy}
+          initialPage={initialPage}
+          initialFavoriteIds={initialFavoriteIds}
+          brandTitle={brandTitle}
+        />
       </div>
 
       {footerEnabled && (
         <footer className="share-folio-footer">
           <span>{brandTitle}</span>
-          {photographerName && <span>Delivered by {photographerName}</span>}
+          <span>
+            {photographerName ? `Delivered by ${photographerName} · ` : ""}
+            Powered by Potokuadrat
+          </span>
         </footer>
       )}
     </main>
