@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -15,21 +15,25 @@ import {
   Input,
 } from "@/components/ui";
 
-import { extractDriveFolderId } from "./drive-folder";
+import "./album-share-parity.css";
+import {
+  addPastedAlbumFolder,
+  buildSelectedFolderRows,
+  createInitialSelectedFolders,
+  DRIVE_FOLDER_SOURCE_LABEL,
+  removeAlbumFolder,
+  setAlbumFolderRecursive,
+  toggleDiscoveredAlbumFolder,
+  type InitialAlbumFolder,
+} from "./new-album-folders";
 
 export interface NewAlbumFormProps {
   folders: DriveFolderOption[];
   foldersError: string | null;
   /** Nested folder levels the indexer walks; read-only, from server config. */
   maxDepth: number;
-  initialFolder?: { driveFolderId: string; name?: string } | null;
+  initialFolder?: InitialAlbumFolder | null;
 }
-
-const SOURCE_LABEL: Record<DriveFolderOption["source"], string> = {
-  shared: "shared with me",
-  shared_drive: "Shared Drive",
-  pasted: "pasted",
-};
 
 /**
  * Preview only. The server appends a short random suffix (`createAlbumSlug`), so the
@@ -57,57 +61,49 @@ export function NewAlbumForm({
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [selected, setSelected] = useState<AlbumFolderInput[]>(() =>
-    initialFolder
-      ? [
-          {
-            driveFolderId: initialFolder.driveFolderId,
-            name: initialFolder.name,
-            recursive: true,
-          },
-        ]
-      : [],
+    createInitialSelectedFolders(initialFolder, folders),
   );
   const [pasted, setPasted] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isSelected = (id: string) => selected.some((folder) => folder.driveFolderId === id);
+  const selectedRows = buildSelectedFolderRows(selected, folders);
+  const isSelected = (id: string) =>
+    selected.some((folder) => folder.driveFolderId === id);
 
-  const toggleFolder = (folder: DriveFolderOption) => {
+  const handleToggleFolder = (folder: DriveFolderOption) => {
     setError(null);
-    setSelected((prev) =>
-      prev.some((item) => item.driveFolderId === folder.id)
-        ? prev.filter((item) => item.driveFolderId !== folder.id)
-        : [...prev, { driveFolderId: folder.id, name: folder.name, recursive: true }],
-    );
+    setSelected((prev) => toggleDiscoveredAlbumFolder(prev, folder));
   };
 
-  const setRecursive = (id: string, value: boolean) => {
-    setSelected((prev) =>
-      prev.map((item) =>
-        item.driveFolderId === id ? { ...item, recursive: value } : item,
-      ),
-    );
+  const handleSetRecursive = (id: string, value: boolean) => {
+    setSelected((prev) => setAlbumFolderRecursive(prev, id, value));
   };
 
-  const addPastedFolder = () => {
-    const folderId = extractDriveFolderId(pasted);
-    if (!folderId) {
-      setError("Paste a Drive folder URL or id first.");
-      return;
-    }
-    if (isSelected(folderId)) {
-      setError("That folder is already part of this album.");
+  const handleRemoveFolder = (id: string) => {
+    setError(null);
+    setSelected((prev) => removeAlbumFolder(prev, id));
+  };
+
+  const handleAddPastedFolder = () => {
+    const result = addPastedAlbumFolder(selected, pasted, folders);
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
 
-    const known = folders.find((folder) => folder.id === folderId);
-    setSelected((prev) => [
-      ...prev,
-      { driveFolderId: folderId, name: known?.name, recursive: true },
-    ]);
+    setSelected(result.nextSelected);
     setPasted("");
     setError(null);
+  };
+
+  const handlePastedKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (pasted.trim()) {
+        handleAddPastedFolder();
+      }
+    }
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -154,7 +150,7 @@ export function NewAlbumForm({
             <span className="ui-btn-label">Cancel</span>
           </Link>
           <Button type="submit" form="new-album-form" variant="primary" loading={submitting}>
-            Save album
+            Save album →
           </Button>
         </div>
       </header>
@@ -165,9 +161,12 @@ export function NewAlbumForm({
         </Alert>
       )}
 
-      <form id="new-album-form" onSubmit={handleSubmit} className="admin-settings-sections" noValidate>
-        <Fieldset legend="1 · Album details" description="The title is shown to clients; the slug follows it.">
-          <div className="specimen-form-grid">
+      <form id="new-album-form" onSubmit={handleSubmit} className="album-new-columns" noValidate>
+        <div className="album-new-column">
+          <Fieldset
+            legend="1 · Album details"
+            description="The title is shown to clients; the slug follows it."
+          >
             <Field htmlFor="new-album-title" label="Title">
               <Input
                 id="new-album-title"
@@ -186,98 +185,146 @@ export function NewAlbumForm({
             >
               <Input id="new-album-slug" value={slugBase(title)} disabled readOnly />
             </Field>
-          </div>
 
-          <div className="admin-cover-placeholder">
-            <span className="admin-cover-mark" aria-hidden="true">
-              {(title.trim().charAt(0) || "A").toUpperCase()}
-            </span>
-            <span>Pick a cover from the album photos after indexing.</span>
-          </div>
-        </Fieldset>
+            <div className="admin-cover-placeholder">
+              <span className="admin-cover-mark" aria-hidden="true">
+                {(title.trim().charAt(0) || "A").toUpperCase()}
+              </span>
+              <span>Pick a cover from the album photos after indexing.</span>
+            </div>
 
-        <Fieldset
-          legend="2 · Drive folders"
-          description="Folders shared with the service account. Originals never leave Drive."
-        >
-          {foldersError && (
-            <Alert tone="neutral" title="Folder discovery unavailable">
-              {foldersError} Paste a folder URL instead.
-            </Alert>
-          )}
+            <p className="admin-empty-copy">
+              Status becomes indexing once saved; originals are never downloaded.
+            </p>
+          </Fieldset>
+        </div>
 
-          {folders.length > 0 && (
-            <div className="admin-folder-list">
-              {folders.map((folder) => {
-                const checked = isSelected(folder.id);
-                const current = selected.find((item) => item.driveFolderId === folder.id);
+        <div className="album-new-column">
+          <Fieldset
+            legend="2 · Drive folders"
+            description="Folders shared with the service account. Originals never leave Drive."
+          >
+            {foldersError && (
+              <Alert tone="neutral" title="Folder discovery unavailable">
+                {foldersError} Paste a folder URL instead.
+              </Alert>
+            )}
 
-                return (
-                  <div key={folder.id} className="admin-folder-row">
-                    <div className="admin-table-primary">
+            {selectedRows.length > 0 && (
+              <div className="album-folder-section" aria-label="Selected Drive folders">
+                <div className="album-folder-section-head">
+                  <span className="album-folder-section-label">
+                    Selected folders ({selectedRows.length})
+                  </span>
+                </div>
+                <div className="admin-folder-list">
+                  {selectedRows.map((row) => (
+                    <div
+                      key={row.driveFolderId}
+                      className="admin-folder-row album-folder-row-selected"
+                    >
+                      <div className="admin-table-primary">
+                        <strong>{row.displayName}</strong>
+                        <div className="album-folder-meta-line">
+                          <span className="album-folder-source-tag">{row.sourceLabel}</span>
+                          {row.ownerName && (
+                            <span className="admin-table-sub">{row.ownerName}</span>
+                          )}
+                          {row.displayName !== row.driveFolderId && (
+                            <code className="admin-table-sub">{row.driveFolderId}</code>
+                          )}
+                        </div>
+                      </div>
+
                       <Checkbox
-                        id={`folder-${folder.id}`}
-                        checked={checked}
-                        onChange={() => toggleFolder(folder)}
-                        disabled={submitting}
-                        label={`${folder.name} · ${SOURCE_LABEL[folder.source]}${
-                          folder.ownerName ? ` · ${folder.ownerName}` : ""
-                        }`}
-                      />
-                    </div>
-
-                    {checked && (
-                      <Checkbox
-                        id={`recursive-${folder.id}`}
-                        checked={current?.recursive ?? true}
+                        id={`recursive-${row.driveFolderId}`}
+                        checked={row.recursive}
                         onChange={(event) =>
-                          setRecursive(folder.id, event.target.checked)
+                          handleSetRecursive(row.driveFolderId, event.target.checked)
                         }
                         disabled={submitting}
                         label="Include subfolders"
                       />
-                    )}
-                  </div>
-                );
-              })}
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={submitting}
+                        onClick={() => handleRemoveFolder(row.driveFolderId)}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {folders.length > 0 && (
+              <div className="album-folder-section" aria-label="Discovered Drive folders">
+                <span className="album-folder-section-label">
+                  Folders shared with the service account
+                </span>
+                <div className="admin-folder-list">
+                  {folders.map((folder) => {
+                    const checked = isSelected(folder.id);
+
+                    return (
+                      <div key={folder.id} className="admin-folder-row">
+                        <div className="admin-table-primary">
+                          <Checkbox
+                            id={`folder-${folder.id}`}
+                            checked={checked}
+                            onChange={() => handleToggleFolder(folder)}
+                            disabled={submitting}
+                            label={`${folder.name} · ${DRIVE_FOLDER_SOURCE_LABEL[folder.source]}${
+                              folder.ownerName ? ` · ${folder.ownerName}` : ""
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <Field
+              htmlFor="new-album-pasted-folder"
+              label="Paste a Drive folder URL"
+              hint={`Paste is the fallback when a folder is missing from the list. Depth ${maxDepth}, read-only.`}
+            >
+              <div className="admin-input-row">
+                <Input
+                  id="new-album-pasted-folder"
+                  value={pasted}
+                  onChange={(event) => setPasted(event.target.value)}
+                  onKeyDown={handlePastedKeyDown}
+                  disabled={submitting}
+                  placeholder="https://drive.google.com/drive/folders/…"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  disabled={submitting || !pasted.trim()}
+                  onClick={handleAddPastedFolder}
+                >
+                  Add
+                </Button>
+              </div>
+            </Field>
+
+            <div className="album-folder-summary-bar">
+              <span className="tabular-nums">
+                {selectedRows.length === 0
+                  ? "No folders selected yet."
+                  : `${selectedRows.length} folder${selectedRows.length === 1 ? "" : "s"} selected · Depth ${maxDepth}`}
+              </span>
+              <span>Read-only · Originals stay in Drive</span>
             </div>
-          )}
-
-          <Field
-            htmlFor="new-album-pasted-folder"
-            label="Paste a Drive folder URL"
-            hint={`Picked up when a Workspace policy hides it. Depth ${maxDepth}, read-only.`}
-          >
-            <div className="admin-input-row">
-              <Input
-                id="new-album-pasted-folder"
-                value={pasted}
-                onChange={(event) => setPasted(event.target.value)}
-                disabled={submitting}
-                placeholder="https://drive.google.com/drive/folders/…"
-              />
-              <Button
-                variant="secondary"
-                size="md"
-                disabled={submitting || !pasted.trim()}
-                onClick={addPastedFolder}
-              >
-                Add
-              </Button>
-            </div>
-          </Field>
-
-          <p className="admin-empty-copy">
-            {selected.length === 0
-              ? "No folders selected yet."
-              : `${selected.length} folder${selected.length === 1 ? "" : "s"} selected · depth ${maxDepth}`}
-          </p>
-        </Fieldset>
-
-        <div className="specimen-inline-cluster">
-          <span className="admin-empty-copy">
-            Originals stay in Drive; only metadata and thumbnails are indexed here.
-          </span>
+          </Fieldset>
         </div>
       </form>
     </section>

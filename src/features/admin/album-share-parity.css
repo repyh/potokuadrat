@@ -1,0 +1,295 @@
+/* Dedicated stylesheet for #108 organizer album & share wireframe parity (O5, O6, O7, O11, O14).
+ * Kept separate from src/app/globals.css to avoid cross-worker merge conflicts. */
+
+/* O6 · New album 2-column layout */
+.album-new-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.album-new-column {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.album-folder-section {
+  display: grid;
+  gap: 10px;
+}
+
+.album-folder-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.album-folder-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.album-folder-row-selected {
+  background: var(--surface);
+  border-color: var(--ink);
+}
+
+.album-folder-source-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  background: var(--ground);
+  color: var(--quiet);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.album-folder-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.album-folder-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.album-folder-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--quiet);
+}
+
+/* O5 · Album detail header actions & indexing progress strip */
+.album-detail-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.album-reindex-control {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.album-reindex-mode {
+  min-width: 140px;
+}
+
+.album-index-strip {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.album-index-strip.is-failed {
+  border-color: color-mix(in srgb, #9e2a2b 45%, var(--line));
+}
+
+.album-index-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.album-index-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.album-index-strip-counts {
+  font-size: 13px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.album-index-strip-polling {
+  font-size: 12px;
+  color: var(--quiet);
+}
+
+.album-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.album-share-slug-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.album-share-slug-link:hover code {
+  text-decoration: underline;
+}
+
+/* O7 & O14 · Upload-only branding override & accent contrast check */
+.brand-upload-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.brand-upload-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.brand-upload-copy strong {
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-upload-copy span {
+  font-size: 12px;
+  color: var(--quiet);
+}
+
+.brand-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-accent-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.brand-accent-input-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.brand-accent-picker {
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.brand-contrast-panel {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ground) 28%, var(--paper));
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.brand-contrast-panel.is-warn {
+  border-color: color-mix(in srgb, #9a6700 45%, var(--line));
+}
+
+.brand-contrast-panel.is-fail {
+  border-color: color-mix(in srgb, #9e2a2b 50%, var(--line));
+}
+
+.brand-contrast-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.brand-contrast-samples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-contrast-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.brand-contrast-ratios {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+
+.brand-contrast-status {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.brand-contrast-note {
+  margin: 0;
+  color: var(--quiet);
+  line-height: 1.45;
+}
+
+@media (max-width: 920px) {
+  .album-new-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .album-reindex-control {
+    width: 100%;
+  }
+
+  .album-reindex-mode {
+    flex: 1 1 auto;
+  }
+
+  .brand-accent-input-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
