@@ -13,7 +13,10 @@ export function BrandMark({ title, logo }: BrandMarkProps) {
   const showImage = Boolean(trimmedLogo && failedLogo !== trimmedLogo);
 
   return (
-    <span className="brand-stamp" aria-hidden="true">
+    <span
+      className={`brand-stamp${showImage ? " brand-stamp--logo" : ""}`}
+      aria-hidden="true"
+    >
       {showImage && trimmedLogo ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}

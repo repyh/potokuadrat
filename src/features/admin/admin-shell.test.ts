@@ -58,6 +58,27 @@ describe("AdminShell", () => {
     expect(markup).not.toContain("/admin/settings");
   });
 
+  it("renders the uploaded organization logo instead of the initial mark", () => {
+    const markup = renderToStaticMarkup(
+      createElement(
+        AdminShell,
+        {
+          organizationName: "Atelier Kusuma",
+          brandLogo: "/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png",
+          userName: "Christopher",
+          userEmail: "admin@potokuadrat.local",
+          signOutAction: noopSignOut,
+        },
+        createElement("div", null, "Overview body"),
+      ),
+    );
+
+    expect(markup).toContain("brand-stamp--logo");
+    expect(markup).toContain(
+      'src="/api/branding/logo/550e8400-e29b-41d4-a716-446655440000.png"',
+    );
+  });
+
   it("injects derived --brand-* CSS custom properties when brandAccent is configured", () => {
     const markup = renderToStaticMarkup(
       createElement(
