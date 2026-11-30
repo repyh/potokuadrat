@@ -8,6 +8,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Public Sans";
+  src: url("/fonts/public-sans.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   --ground: #e9eee2;
   --ink: #183c34;
@@ -20,7 +28,7 @@
   --line: #c6d0c3;
   --rule: #c6d0c3;
   --font-display: "Young Serif", Georgia, serif;
-  --font-body: Arial, Helvetica, sans-serif;
+  --font-body: "Public Sans", Arial, Helvetica, sans-serif;
   color-scheme: light;
   background: var(--paper);
   color: var(--ink);

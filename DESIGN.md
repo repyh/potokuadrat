@@ -17,7 +17,7 @@ typography:
     lineHeight: 1.04
     letterSpacing: "-0.025em"
   body:
-    fontFamily: "Arial, Helvetica, sans-serif"
+    fontFamily: "Public Sans, Arial, Helvetica, sans-serif"
     fontSize: "15px"
     fontWeight: 400
 rounded:
@@ -63,8 +63,8 @@ favorites, and downloads sit at the edge of the grid, not over it.
 - A dark folio spine identifies the album and the photographer at a glance.
 - The lime accent marks one primary action at a time: open the album, download, or
   unlock a share.
-- Young Serif gives album titles a printed character; Arial keeps counts, filters, and
-  metadata practical.
+- Young Serif gives album titles a printed character; Public Sans keeps counts, filters,
+  and metadata practical.
 - Square corners and hairline rules frame the photographs; only avatars are circular.
 - The grid is the hero. No decorative gradients, glass, or illustration substitutes.
 
@@ -91,9 +91,11 @@ from the resolved branding.
 ## Typography
 
 Young Serif is self-hosted and used for album titles, photographer names, empty-state
-headlines, and the spine note. Arial carries navigation, filter chips, counts,
-metadata, and controls. Keep body copy near a 65–75 character measure. Numerals in
-counts, sizes, and progress readouts must be tabular.
+headlines, and the spine note. Public Sans (self-hosted, variable 100–900) carries
+navigation, filter chips, counts, metadata, and controls, so text renders the same on
+every operating system and 500/600 weights stay distinct from 400/700. Keep body copy
+near a 65–75 character measure. Numerals in counts, sizes, and progress readouts must
+be tabular.
 
 ## Layout
 
