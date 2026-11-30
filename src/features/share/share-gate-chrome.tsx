@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
+import { toBrandCssVars } from "@/contracts/branding";
 import { BrandMark } from "@/components/brand-mark";
 
 import "./client-gate-dialog.css";
@@ -22,9 +23,7 @@ export function ShareGateChrome({
   footerEnabled = true,
   children,
 }: ShareGateChromeProps) {
-  const brandStyle = brandAccent
-    ? ({ "--brand-accent": brandAccent } as CSSProperties)
-    : undefined;
+  const brandStyle = toBrandCssVars(brandAccent) as CSSProperties | undefined;
 
   return (
     <main className="folio-frame share-gate-shell" style={brandStyle}>

@@ -57,4 +57,26 @@ describe("AdminShell", () => {
     expect(markup).not.toContain("/admin/drive");
     expect(markup).not.toContain("/admin/settings");
   });
+
+  it("injects derived --brand-* CSS custom properties when brandAccent is configured", () => {
+    const markup = renderToStaticMarkup(
+      createElement(
+        AdminShell,
+        {
+          organizationName: "Atelier Kusuma",
+          brandAccent: "#2e6bc4",
+          userName: "Christopher",
+          userEmail: "admin@potokuadrat.local",
+          signOutAction: noopSignOut,
+        },
+        createElement("div", null, "Overview body"),
+      ),
+    );
+
+    expect(markup).toContain("--brand-accent:#2e6bc4");
+    expect(markup).toContain("--brand-ink:");
+    expect(markup).toContain("--brand-ground:");
+    expect(markup).toContain("--brand-surface:");
+    expect(markup).toContain("--brand-accent-ink:");
+  });
 });

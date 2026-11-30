@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import type { PhotoPage } from "@/contracts/album";
+import { toBrandCssVars } from "@/contracts/branding";
 import type {
   GalleryAlbum,
   GalleryPreview,
@@ -184,9 +185,7 @@ export default async function SharePage({ params, searchParams }: PageProps) {
   const brandLogo = resolvedBranding?.logo ?? null;
   const brandAccent = resolvedBranding?.accent ?? null;
   const footerEnabled = resolvedBranding?.footerEnabled ?? state.preview?.footerEnabled ?? true;
-  const brandStyle = brandAccent
-    ? ({ "--brand-accent": brandAccent } as CSSProperties)
-    : undefined;
+  const brandStyle = toBrandCssVars(brandAccent) as CSSProperties | undefined;
 
   if (state.access !== "ok" || !state.album || !state.policy) {
     return (

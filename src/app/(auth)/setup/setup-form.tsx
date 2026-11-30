@@ -14,6 +14,7 @@ import {
   ACCENT_PRESETS,
   BRAND_INK_HEX,
   checkAccentContrast,
+  deriveBrandPalette,
   isHexColor,
 } from "@/contracts/branding";
 import { Alert, Button, Field, Input } from "@/components/ui";
@@ -71,7 +72,11 @@ function formatRatio(value: number): string {
   return `${value.toFixed(1)}:1`;
 }
 
-export function SetupForm() {
+export interface SetupFormProps {
+  onAccentPreviewChange?: (hex: string) => void;
+}
+
+export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
   const [state, formAction, pending] = useActionState(setupAction, initialState);
   const [orgName, setOrgName] = useState(state.fields?.organizationName ?? "");
   const [accent, setAccent] = useState(state.fields?.accent || DEFAULT_ACCENT);
@@ -97,13 +102,20 @@ export function SetupForm() {
   const contrast = checkAccentContrast(trimmedAccent || DEFAULT_ACCENT);
   const hasAccentError = trimmedAccent.length > 0 && (!contrast.valid || !contrast.passes);
   const previewHex = contrast.valid ? trimmedAccent : DEFAULT_ACCENT;
-  const buttonStyle: CSSProperties | undefined = contrast.passes
-    ? {
-        backgroundColor: previewHex,
-        borderColor: previewHex === "#f1f1ea" ? "var(--line)" : previewHex,
-        color: contrast.recommendedForeground,
-      }
-    : undefined;
+  const derivedPalette = deriveBrandPalette(previewHex);
+
+  useEffect(() => {
+    onAccentPreviewChange?.(previewHex);
+  }, [onAccentPreviewChange, previewHex]);
+
+  const buttonStyle: CSSProperties | undefined =
+    contrast.passes && derivedPalette
+      ? {
+          backgroundColor: derivedPalette.accent,
+          borderColor: derivedPalette.accentBorder,
+          color: derivedPalette.accentInk,
+        }
+      : undefined;
 
   function applySelectedFile(file: File | null) {
     if (logoPreviewUrl) {

@@ -111,4 +111,16 @@ describe("DESIGN.md visual token & anti-slop regression checks", () => {
     expect(globals).toMatch(/\.site-navbar\s*\{[^}]*background:\s*var\(--paper\);/);
     expect(existsSync(path.join(SRC_ROOT, "components/showcase-carousel.tsx"))).toBe(false);
   });
+
+  it("wires --brand-* derived tokens across folio, admin, auth, and preview scopes", () => {
+    const globals = stripComments(readFileSync(path.join(SRC_ROOT, "app/globals.css"), "utf8"));
+    expect(globals).toContain(".folio-frame,");
+    expect(globals).toContain(".admin-shell,");
+    expect(globals).toContain(".auth-shell,");
+    expect(globals).toContain(".brand-theme");
+    expect(globals).toContain("--accent-ink: var(--brand-accent-ink, #183c34);");
+    expect(globals).toContain("--ink: var(--brand-ink, #183c34);");
+    expect(globals).toContain("--ground: var(--brand-ground, var(--brand-paper, #e9eee2));");
+    expect(globals).toContain("--paper: var(--brand-surface, #f8f8f0);");
+  });
 });

@@ -16,7 +16,7 @@
 }
 
 .admin-spine-link.is-active .admin-spine-marker {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 82%, var(--paper));
 }
 
 .admin-spine-profile {
@@ -64,8 +64,8 @@
 }
 
 .admin-spine-role[data-role="admin"] {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--paper));
+  color: color-mix(in srgb, var(--accent) 78%, var(--paper));
 }
 
 .admin-drive-band-link {

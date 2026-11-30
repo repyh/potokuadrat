@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button, Field, Input, Textarea } from "@/components/ui";
 
 import "./album-share-parity.css";
+import { DerivedPaletteStrip } from "./derived-palette-strip";
 import {
   BRAND_INK_HEX,
   BRAND_SURFACE_HEX,
@@ -339,6 +340,9 @@ export function BrandingOverrideFields({
                 {trimmedAccent ? "" : "Inherited default · "}
                 {contrastReport.message}
               </p>
+              {contrastReport.passesAA && (
+                <DerivedPaletteStrip accentHex={contrastReport.hex} />
+              )}
             </div>
           ) : (
             <p className="brand-contrast-note">
