@@ -17,7 +17,7 @@
 }
 
 .share-smtp-notice.is-manual {
-  border-left: 3px solid #9a6700;
+  border-left: 3px solid var(--warning);
   background: color-mix(in srgb, var(--ground) 38%, var(--paper));
 }
 
@@ -30,7 +30,7 @@
 }
 
 .share-smtp-notice.is-manual .share-smtp-notice-icon {
-  color: #7c5200;
+  color: var(--warning);
 }
 
 .share-smtp-notice-copy {

@@ -106,7 +106,7 @@
 }
 
 .album-index-strip.is-failed {
-  border-color: color-mix(in srgb, #9e2a2b 45%, var(--line));
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
 }
 
 .album-index-strip-head {
@@ -223,11 +223,11 @@
 }
 
 .brand-contrast-panel.is-warn {
-  border-color: color-mix(in srgb, #9a6700 45%, var(--line));
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
 }
 
 .brand-contrast-panel.is-fail {
-  border-color: color-mix(in srgb, #9e2a2b 50%, var(--line));
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
 }
 
 .brand-contrast-row {

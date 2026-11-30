@@ -1,58 +1,97 @@
 import { Skeleton } from "@/components/ui";
 import { ShareGridSkeleton } from "@/features/share/share-grid-skeleton";
 
+import "@/features/share/share-gallery-wireframe.css";
+
 export default function ShareLoading() {
   return (
-    <main className="folio-frame" aria-busy="true" aria-label="Loading folio">
-      <header className="site-navbar">
-        <div className="navbar-inner">
-          <div className="navbar-brand">
-            <span
-              className="ui-skeleton-bar"
-              style={{ width: "36px", height: "40px", flex: "0 0 auto" }}
-            />
-            <div style={{ width: "8rem" }}>
-              <Skeleton lines={1} height="20px" />
+    <main className="folio-frame share-c2-frame" aria-busy="true" aria-label="Loading folio">
+      <div className="share-c2-shell">
+        <header className="share-topbar">
+          <div className="share-topbar-inner">
+            <div className="share-topbar-left">
+              <div className="share-topbar-brand-row">
+                <span
+                  className="ui-skeleton-bar is-on-ink"
+                  style={{ width: "28px", height: "28px", flex: "0 0 auto" }}
+                />
+                <div className="share-topbar-title-group" style={{ gap: "6px" }}>
+                  <span
+                    className="ui-skeleton-bar is-on-ink"
+                    style={{ width: "6rem", height: "10px" }}
+                  />
+                  <span
+                    className="ui-skeleton-bar is-on-ink"
+                    style={{ width: "11rem", height: "20px" }}
+                  />
+                </div>
+              </div>
+
+              <span className="share-topbar-divider" aria-hidden="true" />
+
+              <div className="share-topbar-meta" style={{ gap: "6px" }}>
+                <span
+                  className="ui-skeleton-bar is-on-ink"
+                  style={{ width: "7rem", height: "12px" }}
+                />
+                <span
+                  className="ui-skeleton-bar is-on-ink"
+                  style={{ width: "8rem", height: "11px" }}
+                />
+              </div>
+            </div>
+
+            <div className="share-topbar-right" aria-hidden="true">
+              <div className="share-topbar-nav">
+                {["4.2rem", "5.2rem", "5rem"].map((width) => (
+                  <span
+                    key={width}
+                    className="ui-skeleton-bar is-on-ink"
+                    style={{ width, height: "14px" }}
+                  />
+                ))}
+              </div>
+              <span
+                className="ui-skeleton-bar is-on-ink"
+                style={{ width: "6.8rem", height: "36px" }}
+              />
             </div>
           </div>
+        </header>
 
-          <div className="navbar-actions" aria-hidden="true">
-            <div style={{ width: "5rem" }}>
-              <Skeleton lines={1} height="14px" />
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="folio-page">
-        <div className="share-folio" aria-busy="true">
-          <header className="share-header">
-            <div className="share-header-copy">
-              <div style={{ width: "8rem" }}>
-                <Skeleton lines={1} height="12px" />
+        <div className="share-c2-page">
+          <header className="share-gallery-header">
+            <div className="share-gallery-heading-group" style={{ gap: "8px" }}>
+              <div style={{ width: "7rem" }}>
+                <Skeleton lines={1} height="10px" />
               </div>
               <div style={{ width: "18rem", maxWidth: "100%" }}>
-                <Skeleton lines={1} height="clamp(34px, 4.8vw, 56px)" />
+                <Skeleton lines={1} height="clamp(28px, 3.2vw, 34px)" />
               </div>
               <div style={{ width: "12rem", maxWidth: "100%" }}>
-                <Skeleton lines={1} height="14px" />
+                <Skeleton lines={1} height="12px" />
               </div>
             </div>
 
-            <div className="share-header-actions">
-              <div style={{ width: "7.2rem" }}>
-                <Skeleton lines={1} height="44px" />
-              </div>
+            <div className="share-gallery-actions" aria-hidden="true">
+              <span
+                className="ui-skeleton-bar"
+                style={{ width: "4.8rem", height: "36px" }}
+              />
+              <span
+                className="ui-skeleton-bar"
+                style={{ width: "8.8rem", height: "36px" }}
+              />
             </div>
           </header>
 
-          <div className="share-toolbar">
+          <div className="share-toolbar share-c2-toolbar">
             <div className="share-filter-row" aria-hidden="true">
               {["3.2rem", "5.8rem", "5.4rem", "4.8rem"].map((width) => (
                 <span
                   key={width}
                   className="ui-skeleton-bar"
-                  style={{ width, height: "36px" }}
+                  style={{ width, height: "32px" }}
                 />
               ))}
             </div>
@@ -61,7 +100,7 @@ export default function ShareLoading() {
               aria-hidden="true"
               style={{ width: "7rem" }}
             >
-              <Skeleton lines={1} height="13px" />
+              <Skeleton lines={1} height="12px" />
             </div>
           </div>
 

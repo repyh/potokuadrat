@@ -508,7 +508,7 @@ export function UsersManagementView({
             title="No team members yet"
             description="Invite a photographer or studio admin to share access to this workspace."
             action={
-              <Button variant="primary" onClick={() => setInviteOpen(true)}>
+              <Button variant="secondary" onClick={() => setInviteOpen(true)}>
                 Invite user
               </Button>
             }

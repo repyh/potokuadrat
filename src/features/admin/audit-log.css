@@ -172,7 +172,11 @@
 
 .audit-table tbody tr.is-selected {
   background: color-mix(in srgb, var(--ground) 56%, var(--paper));
-  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.audit-table tbody tr.is-selected td:first-child {
+  border-left: 3px solid var(--ink);
+  padding-left: 11px;
 }
 
 .audit-table tbody tr:focus-visible {
