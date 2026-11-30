@@ -712,6 +712,28 @@ export function SettingsForm({
                             description="EXIF, XMP, IPTC, and GPS removed before caching. Recommended for public client links."
                           />
 
+                          {!stripMetadata && (
+                            <div className="settings-privacy-warning">
+                              <Alert
+                                tone="warning"
+                                title="EXIF & GPS metadata will remain in thumbnails"
+                                action={
+                                  <Link
+                                    href="/admin/settings/audit"
+                                    className="ui-btn ui-btn-secondary ui-btn-sm settings-privacy-audit-link"
+                                  >
+                                    <span className="ui-btn-label">View audit log</span>
+                                  </Link>
+                                }
+                              >
+                                Disabling EXIF/IPTC stripping leaves camera metadata, author
+                                fields, and GPS coordinates embedded in generated thumbnails
+                                and web exports. Original files on Google Drive remain
+                                untouched.
+                              </Alert>
+                            </div>
+                          )}
+
                           <Switch
                             id="footer-enabled"
                             checked={footerEnabled}
