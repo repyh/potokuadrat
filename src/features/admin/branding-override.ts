@@ -1,14 +1,30 @@
 import {
+  BRAND_INK_HEX,
+  BRAND_PAPER_HEX,
+  HEX_COLOR_PATTERN,
+  MIN_ACCENT_CONTRAST,
+  checkAccentContrast,
+  contrastRatio,
+  isHexColor,
   isLocalBrandingLogoPath,
+  relativeLuminance,
   type BrandingOverride,
 } from "@/contracts/branding";
 
-export const BRAND_INK_HEX = "#183c34";
-export const BRAND_SURFACE_HEX = "#f8f8f0";
-export const DEFAULT_BRAND_ACCENT_HEX = "#d9ef63";
-export const WCAG_AA_CONTRAST_RATIO = 4.5;
+export {
+  BRAND_INK_HEX,
+  BRAND_PAPER_HEX,
+  HEX_COLOR_PATTERN,
+  MIN_ACCENT_CONTRAST,
+  checkAccentContrast,
+  contrastRatio,
+  isHexColor,
+  relativeLuminance,
+};
 
-export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+export const BRAND_SURFACE_HEX = BRAND_PAPER_HEX;
+export const DEFAULT_BRAND_ACCENT_HEX = "#d9ef63";
+export const WCAG_AA_CONTRAST_RATIO = MIN_ACCENT_CONTRAST;
 
 export const MAX_BRANDING_LOGO_BYTES = 2 * 1024 * 1024;
 export const ALLOWED_BRANDING_LOGO_TYPES = [
@@ -23,6 +39,8 @@ export interface AccentContrastReport {
   surfaceRatio: number;
   passesInkAA: boolean;
   passesSurfaceAA: boolean;
+  passesAA: boolean;
+  recommendedForeground: typeof BRAND_INK_HEX | typeof BRAND_PAPER_HEX;
   status: "pass" | "warn" | "fail";
   message: string;
 }
@@ -42,26 +60,7 @@ export interface BrandingValidationErrors {
 }
 
 export function isValidHexColor(value: string): boolean {
-  return HEX_COLOR_PATTERN.test(value.trim());
-}
-
-export function relativeLuminance(hex: string): number {
-  const value = hex.trim().replace("#", "");
-  const channels = [0, 2, 4].map((offset) => {
-    const channel = Number.parseInt(value.slice(offset, offset + 2), 16) / 255;
-    return channel <= 0.03928
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-export function contrastRatio(hexA: string, hexB: string): number {
-  const lumA = relativeLuminance(hexA);
-  const lumB = relativeLuminance(hexB);
-  const [lighter, darker] = lumA > lumB ? [lumA, lumB] : [lumB, lumA];
-  return (lighter + 0.05) / (darker + 0.05);
+  return isHexColor(value);
 }
 
 export function formatContrastRatio(ratio: number): string {
@@ -69,14 +68,14 @@ export function formatContrastRatio(ratio: number): string {
 }
 
 export function evaluateAccentContrast(rawHex: string): AccentContrastReport | null {
-  const trimmed = rawHex.trim();
-  if (!isValidHexColor(trimmed)) {
+  const check = checkAccentContrast(rawHex);
+  if (!check.valid) {
     return null;
   }
 
-  const hex = trimmed.toLowerCase();
-  const inkRatio = contrastRatio(hex, BRAND_INK_HEX);
-  const surfaceRatio = contrastRatio(hex, BRAND_SURFACE_HEX);
+  const hex = rawHex.trim().toLowerCase();
+  const inkRatio = check.contrastWithInk;
+  const surfaceRatio = check.contrastWithPaper;
   const passesInkAA = inkRatio >= WCAG_AA_CONTRAST_RATIO;
   const passesSurfaceAA = surfaceRatio >= WCAG_AA_CONTRAST_RATIO;
 
@@ -87,8 +86,10 @@ export function evaluateAccentContrast(rawHex: string): AccentContrastReport | n
       surfaceRatio,
       passesInkAA,
       passesSurfaceAA,
+      passesAA: true,
+      recommendedForeground: check.recommendedForeground,
       status: "pass",
-      message: "Primary button text in ink (#183c34) meets WCAG AA contrast (4.5:1+).",
+      message: `Primary button text in ink (${BRAND_INK_HEX}) meets WCAG AA contrast (4.5:1+).`,
     };
   }
 
@@ -99,9 +100,10 @@ export function evaluateAccentContrast(rawHex: string): AccentContrastReport | n
       surfaceRatio,
       passesInkAA,
       passesSurfaceAA,
-      status: "warn",
-      message:
-        "Contrast against ink (#183c34) is below 4.5:1 — dark accents reduce button label legibility. Pick a lighter tone for ink buttons.",
+      passesAA: true,
+      recommendedForeground: check.recommendedForeground,
+      status: "pass",
+      message: `Dark accent meets WCAG AA contrast (4.5:1+) against paper (${BRAND_SURFACE_HEX}) — pair with paper foreground text.`,
     };
   }
 
@@ -111,9 +113,10 @@ export function evaluateAccentContrast(rawHex: string): AccentContrastReport | n
     surfaceRatio,
     passesInkAA,
     passesSurfaceAA,
+    passesAA: false,
+    recommendedForeground: check.recommendedForeground,
     status: "fail",
-    message:
-      "Low contrast against both ink (#183c34) and surface (#f8f8f0). Choose a lighter preset or a higher-contrast hex value.",
+    message: `Low contrast against both ink (${BRAND_INK_HEX}) and surface (${BRAND_SURFACE_HEX}). Choose a curated preset or a higher-contrast hex value.`,
   };
 }
 
