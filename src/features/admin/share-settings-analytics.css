@@ -326,6 +326,15 @@
   line-height: 1.45;
 }
 
+/* O8 · Inline privacy warning when EXIF/IPTC stripping is disabled */
+.settings-privacy-warning .ui-alert-action {
+  margin-top: 8px;
+}
+
+.settings-privacy-audit-link {
+  text-decoration: none;
+}
+
 @media (max-width: 980px) {
   .share-analytics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

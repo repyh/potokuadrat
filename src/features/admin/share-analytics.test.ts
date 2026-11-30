@@ -371,7 +371,9 @@ describe("ShareDetailView & SettingsForm rendered markup (O14 & O8)", () => {
     expect(markup).toContain("potokuadrat@project.iam.gserviceaccount.com");
     expect(markup).toContain("Connected (6 folders visible)");
 
-    // #114 GPS/EXIF warning banner intentionally deferred to Wave 3
-    expect(markup).not.toContain("View audit log");
+    // #114 GPS/EXIF warning banner rendered whenever stripMetadata is disabled
+    expect(markup).toContain("EXIF &amp; GPS metadata will remain in thumbnails");
+    expect(markup).toContain("GPS coordinates");
+    expect(markup).toContain("View audit log");
   });
 });
