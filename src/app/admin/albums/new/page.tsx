@@ -7,7 +7,7 @@ import { requireUser } from "@/server/auth/session";
 import { listDriveFolderOptions } from "@/server/drive/folders";
 
 export const metadata: Metadata = {
-  title: "New album — Potokuadrat",
+  title: "New album",
 };
 
 export const instant = false;

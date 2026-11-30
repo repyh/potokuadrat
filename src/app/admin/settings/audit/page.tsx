@@ -8,7 +8,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { getOrganizationService } from "@/server/organizations/runtime";
 
 export const metadata: Metadata = {
-  title: "Audit log — Potokuadrat",
+  title: "Audit log",
 };
 
 export const instant = false;

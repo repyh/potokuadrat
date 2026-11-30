@@ -12,7 +12,7 @@ import { getTeamService } from "@/server/team/runtime";
 import { InviteForm } from "./invite-form";
 
 export const metadata: Metadata = {
-  title: "Accept invitation — Potokuadrat",
+  title: "Accept invitation",
 };
 
 export const instant = false;

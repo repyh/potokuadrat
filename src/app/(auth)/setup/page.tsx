@@ -9,7 +9,7 @@ import { users } from "@/server/db/schema";
 import { SetupWorkspace } from "./setup-workspace";
 
 export const metadata: Metadata = {
-  title: "Set up — Potokuadrat",
+  title: "Set up",
 };
 
 export const instant = false;

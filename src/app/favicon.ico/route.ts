@@ -50,7 +50,10 @@ async function readLogoSource(logo: string | null): Promise<FaviconSource | null
   }
 
   const filename = logo.slice(logo.lastIndexOf("/") + 1);
-  return readSource(path.join(brandingDir(), filename), `"logo-${filename}"`);
+  return readSource(
+    path.join(/*turbopackIgnore: true*/ brandingDir(), filename),
+    `"logo-${filename}"`,
+  );
 }
 
 /**

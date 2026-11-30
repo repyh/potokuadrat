@@ -28,7 +28,7 @@ export default function ShareError({
   return (
     <div className="auth-page">
       <section className="auth-panel" aria-labelledby="share-error-heading">
-        <p className="hero-eyebrow">Potokuadrat Folio</p>
+        <p className="hero-eyebrow">Client folio</p>
         <h1 id="share-error-heading">This folio could not be opened</h1>
         <p className="auth-lede">
           Something went wrong while preparing this collection. The photographs have not been

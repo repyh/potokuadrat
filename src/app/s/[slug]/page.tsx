@@ -16,6 +16,10 @@ import { ShareAccessGate } from "@/features/share/share-access-gate";
 import { ShareGallery } from "@/features/share/share-gallery";
 import { ShareGateChrome } from "@/features/share/share-gate-chrome";
 import { getAnalyticsService } from "@/server/analytics/runtime";
+import {
+  getOrganizationBrand,
+  organizationBrandTitle,
+} from "@/server/organizations/brand";
 import { authorizeShareRequest } from "@/server/shares/access-context";
 import { isShareUnavailable, resolveShareAccess } from "@/server/shares/access";
 import { resolveEffectiveBranding } from "@/server/shares/branding";
@@ -45,7 +49,11 @@ export async function generateMetadata({
   const { slug } = await params;
   const share = await getShareRepository().findBySlug(slug);
   if (!share || isShareUnavailable(share)) {
-    return { title: "Unavailable — Potokuadrat" };
+    const brand = await getOrganizationBrand();
+    return {
+      title: `Unavailable — ${organizationBrandTitle(brand)}`,
+      ...(brand?.logo ? { icons: { icon: brand.logo } } : {}),
+    };
   }
 
   const resolvedBranding = resolveEffectiveBranding({

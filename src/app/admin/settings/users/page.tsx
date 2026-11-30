@@ -7,7 +7,7 @@ import { isSmtpConfigured } from "@/server/mail/config";
 import { getTeamService } from "@/server/team/runtime";
 
 export const metadata: Metadata = {
-  title: "Users & roles — Potokuadrat",
+  title: "Users & roles",
 };
 
 export const instant = false;

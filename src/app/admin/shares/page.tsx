@@ -7,7 +7,7 @@ import { requireUser } from "@/server/auth/session";
 import { getShareAdminService } from "@/server/shares/runtime";
 
 export const metadata: Metadata = {
-  title: "Shares — Potokuadrat",
+  title: "Shares",
 };
 
 type PageProps = {

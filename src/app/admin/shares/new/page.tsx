@@ -8,7 +8,7 @@ import { isSmtpConfigured } from "@/server/mail/config";
 import { getOrganizationService } from "@/server/organizations/runtime";
 
 export const metadata: Metadata = {
-  title: "New share — Potokuadrat",
+  title: "New share",
 };
 
 export const instant = false;
