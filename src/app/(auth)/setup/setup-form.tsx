@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type DragEvent,
 } from "react";
+import { LuCheck, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
 
 import {
   ACCENT_PRESETS,
@@ -25,48 +26,6 @@ const initialState: SetupState = {};
 const DEFAULT_ACCENT = ACCENT_PRESETS[0].hex;
 const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
-
-function CheckGlyph() {
-  return (
-    <svg className="setup-swatch-svg" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path
-        d="M2.2 6.3 4.8 8.9 9.8 3.2"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="square"
-      />
-    </svg>
-  );
-}
-
-function SlidersGlyph() {
-  return (
-    <svg className="setup-swatch-svg" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path
-        d="M1.5 3h9M1.5 6h9M1.5 9h9"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinecap="square"
-      />
-      <rect x="3" y="1.75" width="2" height="2.5" fill="currentColor" />
-      <rect x="7" y="4.75" width="2" height="2.5" fill="currentColor" />
-      <rect x="4.5" y="7.75" width="2" height="2.5" fill="currentColor" />
-    </svg>
-  );
-}
-
-function UploadGlyph() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M8 10.5V2.5M8 2.5 4.75 5.75M8 2.5l3.25 3.25M2.5 10.5v2.25A.75.75 0 0 0 3.25 13.5h9.5a.75.75 0 0 0 .75-.75V10.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="square"
-      />
-    </svg>
-  );
-}
 
 function formatRatio(value: number): string {
   return `${value.toFixed(1)}:1`;
@@ -230,6 +189,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
           id="password"
           name="password"
           type="password"
+          revealPassword
           autoComplete="new-password"
           placeholder="At least 12 characters"
           minLength={12}
@@ -259,7 +219,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
                   aria-pressed={isActive}
                   title={`${preset.label} (${preset.hex})`}
                 >
-                  {isActive && <CheckGlyph />}
+                  {isActive && <LuCheck className="setup-swatch-svg" aria-hidden="true" />}
                 </button>
               );
             })}
@@ -275,7 +235,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
               aria-expanded={customOpen || !matchedPreset}
               title="Custom hex color"
             >
-              <SlidersGlyph />
+              <LuSlidersHorizontal className="setup-swatch-svg" aria-hidden="true" />
             </button>
           </div>
 
@@ -383,7 +343,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
             disabled={pending}
           />
           <div className="setup-dropzone-content">
-            <UploadGlyph />
+            <LuUpload aria-hidden="true" />
             <span>
               <span className="setup-dropzone-title">Upload logo (optional)</span>
               <span className="setup-dropzone-meta">PNG, JPEG, or WebP up to 2 MB</span>

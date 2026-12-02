@@ -37,6 +37,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
           id="password"
           name="password"
           type="password"
+          revealPassword
           autoComplete="current-password"
           placeholder="••••••••••••"
           required
