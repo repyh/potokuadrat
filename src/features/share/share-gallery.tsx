@@ -1,6 +1,15 @@
 "use client";
 
-import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 import dynamic from "next/dynamic";
 
 import type { Photo, PhotoFilter, PhotoPage, PhotoSort } from "@/contracts/album";
@@ -268,6 +277,8 @@ export const FILTER_LABELS: Record<PhotoFilter, string> = {
   portrait: "Portrait",
 };
 
+const FILTER_KEYS: PhotoFilter[] = ["all", "favorites", "landscape", "portrait"];
+
 export const SORT_LABELS: Record<PhotoSort, string> = {
   manual: "Manual",
   name: "Name",
@@ -319,6 +330,24 @@ export function ShareGallery({
   const [batchFavoriting, setBatchFavoriting] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const filterRequestRef = useRef(0);
+  const filterTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return;
+    }
+
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+        menuBtnRef.current?.focus();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   const columnCount = useMasonryColumnCount();
   const { favoriteIds, favoriteList, toggleFavorite, favoriteMany, error: favoriteError } =
@@ -609,6 +638,33 @@ export function ShareGallery({
     setMobileMenuOpen(false);
   }, []);
 
+  const handleFilterKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+      let nextIndex: number | null = null;
+      if (event.key === "ArrowRight") {
+        nextIndex = (index + 1) % FILTER_KEYS.length;
+      } else if (event.key === "ArrowLeft") {
+        nextIndex = (index - 1 + FILTER_KEYS.length) % FILTER_KEYS.length;
+      } else if (event.key === "Home") {
+        nextIndex = 0;
+      } else if (event.key === "End") {
+        nextIndex = FILTER_KEYS.length - 1;
+      }
+
+      if (nextIndex === null) {
+        return;
+      }
+
+      event.preventDefault();
+      const targetFilter = FILTER_KEYS[nextIndex];
+      if (targetFilter) {
+        void handleFilterChange(targetFilter);
+        filterTabRefs.current[nextIndex]?.focus();
+      }
+    },
+    [handleFilterChange],
+  );
+
   const expiryLabel = formatExpiry(policy.expiresAt);
   const showDownloadCta = policy.allowDownload && policy.allowedQualities.length > 0;
   const activeError = fetchError ?? favoriteError;
@@ -669,6 +725,9 @@ export function ShareGallery({
       className={`share-c2-shell ${showDownloadCta ? "has-mobile-bar" : ""}`.trim()}
       aria-labelledby="album-heading"
     >
+      <a href="#share-gallery-main" className="ui-skip-link">
+        Skip to gallery
+      </a>
       <header className="share-topbar">
         <div className="share-topbar-inner">
           <div className="share-topbar-left">
@@ -682,6 +741,7 @@ export function ShareGallery({
               </div>
 
               <button
+                ref={menuBtnRef}
                 type="button"
                 className="share-topbar-menu-btn"
                 aria-label="Gallery menu"
@@ -854,7 +914,12 @@ export function ShareGallery({
         )}
       </header>
 
-      <div className="share-c2-page">
+      <div id="share-gallery-main" tabIndex={-1} className="share-c2-page">
+        <span className="ui-sr-only" role="status" aria-live="polite">
+          {loadingFilter
+            ? "Updating gallery photographs…"
+            : `Showing ${visiblePhotos.length} of ${displayedTotal} photographs`}
+        </span>
         <div className="share-gallery-header">
           <div className="share-gallery-heading-group">
             <p className="share-gallery-eyebrow">SHARED GALLERY</p>
@@ -905,15 +970,20 @@ export function ShareGallery({
 
         <div className="share-toolbar share-c2-toolbar" role="region" aria-label="Gallery filters">
           <div className="share-filter-row" role="tablist" aria-label="Filter photographs">
-            {(Object.keys(FILTER_LABELS) as PhotoFilter[]).map((key) => {
+            {FILTER_KEYS.map((key, index) => {
               const isActive = filter === key;
               return (
                 <button
                   key={key}
+                  ref={(el) => {
+                    filterTabRefs.current[index] = el;
+                  }}
                   type="button"
                   role="tab"
+                  tabIndex={isActive ? 0 : -1}
                   aria-selected={isActive}
                   onClick={() => void handleFilterChange(key)}
+                  onKeyDown={(event) => handleFilterKeyDown(event, index)}
                   className={`share-filter-chip ${isActive ? "is-active" : ""}`.trim()}
                 >
                   <span>{FILTER_LABELS[key]}</span>

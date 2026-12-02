@@ -530,3 +530,50 @@ describe("lightbox photo-view analytics beacon", () => {
     );
   });
 });
+
+describe("ShareGallery accessibility attributes", () => {
+  it("renders a skip link targeting the main gallery landmark and roving filter tabs", () => {
+    const album: GalleryAlbum = {
+      slug: "demo-album",
+      title: "Demo Album",
+      photoCount: 1,
+      totalBytes: 1024,
+      orientationCounts: { landscape: 1, portrait: 0 },
+      footerEnabled: true,
+      branding: null,
+      photographerName: "Studio",
+    };
+    const policy: SharePolicy = {
+      mode: "public",
+      allowDownload: true,
+      allowedQualities: ["original", "web"],
+      stripMetadata: true,
+      expiresAt: null,
+    };
+    const photo: Photo = {
+      id: "p1",
+      name: "IMG_001.jpg",
+      width: 1200,
+      height: 800,
+      bytes: 1024,
+      orientation: "landscape",
+      thumbStatus: "ready",
+      takenAt: null,
+      sortIndex: 0,
+    };
+
+    const markup = renderToStaticMarkup(
+      createElement(ShareGallery, {
+        slug: "demo-folio",
+        album,
+        policy,
+        initialPage: { photos: [photo], nextCursor: null, total: 1 },
+      }),
+    );
+
+    expect(markup).toContain('href="#share-gallery-main"');
+    expect(markup).toContain('id="share-gallery-main"');
+    expect(markup).toContain('tabindex="0"');
+    expect(markup).toContain('tabindex="-1"');
+  });
+});

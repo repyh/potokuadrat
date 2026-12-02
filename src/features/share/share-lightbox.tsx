@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
 
+import { formatBytes as formatByteCount } from "@/contracts/format";
 import type { Photo } from "@/contracts/album";
 import type { DownloadQuality } from "@/contracts/share";
 
@@ -61,14 +62,11 @@ export async function recordSharePhotoView(
   }
 }
 
-function formatBytes(bytes: number | null): string | null {
+function formatOptionalBytes(bytes: number | null): string | null {
   if (!bytes || bytes <= 0) {
     return null;
   }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return formatByteCount(bytes);
 }
 
 export function ShareLightbox({
@@ -84,7 +82,14 @@ export function ShareLightbox({
   onToggleFavorite,
 }: ShareLightboxProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const previousFocusRef = useRef<Element | null>(null);
   const recordedViewsRef = useRef<Set<string>>(new Set());
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const [imageState, setImageState] = useState<{
+    key: string;
+    status: "loaded" | "error";
+  } | null>(null);
   const photo = activeIndex !== null ? photos[activeIndex] ?? null : null;
 
   useEffect(() => {
@@ -104,6 +109,7 @@ export function ShareLightbox({
       return;
     }
     if (photo && !el.open) {
+      previousFocusRef.current = document.activeElement;
       el.showModal();
     } else if (!photo && el.open) {
       el.close();
@@ -111,23 +117,51 @@ export function ShareLightbox({
   }, [photo]);
 
   useEffect(() => {
+    return () => {
+      const previous = previousFocusRef.current;
+      if (previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (activeIndex === null) {
       return;
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)
+      ) {
+        return;
+      }
+
       if (event.key === "ArrowLeft" && activeIndex > 0) {
         event.preventDefault();
         onNavigate(activeIndex - 1);
       } else if (event.key === "ArrowRight" && activeIndex < photos.length - 1) {
         event.preventDefault();
         onNavigate(activeIndex + 1);
+      } else if (event.key === "Home" && activeIndex > 0) {
+        event.preventDefault();
+        onNavigate(0);
+      } else if (event.key === "End" && activeIndex < photos.length - 1) {
+        event.preventDefault();
+        onNavigate(photos.length - 1);
+      } else if ((event.key === "f" || event.key === "F") && photo) {
+        event.preventDefault();
+        onToggleFavorite(photo.id);
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeIndex, onNavigate, photos.length]);
+  }, [activeIndex, onNavigate, onToggleFavorite, photo, photos.length]);
 
   useEffect(() => {
     if (activeIndex === null) {
@@ -153,9 +187,45 @@ export function ShareLightbox({
   const isFav = favoriteIds.has(photo.id);
   const hasPrev = activeIndex > 0;
   const hasNext = activeIndex < photos.length - 1;
-  const sizeLabel = formatBytes(photo.bytes);
+  const sizeLabel = formatOptionalBytes(photo.bytes);
   const dimsLabel =
     photo.width && photo.height ? `${photo.width} × ${photo.height}` : null;
+  const downloadHref = `/s/${encodeURIComponent(slug)}/download/${encodeURIComponent(photo.id)}?quality=${preferredQuality}`;
+  const imageKey = `${slug}:${photo.id}:${stripMetadata ? "clean" : "raw"}:${retryTick}`;
+  const resolvedImageStatus =
+    photo.thumbStatus === "failed" || photo.thumbStatus === "missing"
+      ? "error"
+      : imageState?.key === imageKey
+        ? imageState.status
+        : "loading";
+
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.changedTouches[0];
+    if (!touch) {
+      return;
+    }
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) {
+      return;
+    }
+
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.2) {
+      return;
+    }
+    if (dx < 0 && hasNext) {
+      onNavigate(activeIndex + 1);
+    } else if (dx > 0 && hasPrev) {
+      onNavigate(activeIndex - 1);
+    }
+  };
 
   return (
     <dialog
@@ -170,6 +240,9 @@ export function ShareLightbox({
       aria-label={photo.name}
     >
       <div className="share-lightbox-shell">
+        <span className="ui-sr-only" role="status" aria-live="polite">
+          {`Photo ${activeIndex + 1} of ${photos.length}: ${photo.name}`}
+        </span>
         <header className="share-lightbox-bar">
           <div className="share-lightbox-meta">
             <span className="share-lightbox-count tabular-nums">
@@ -195,7 +268,7 @@ export function ShareLightbox({
 
             {allowDownload && (
               <a
-                href={`/s/${encodeURIComponent(slug)}/download/${encodeURIComponent(photo.id)}?quality=${preferredQuality}`}
+                href={downloadHref}
                 download
                 className="share-lightbox-btn share-lightbox-btn-primary"
               >
@@ -214,7 +287,16 @@ export function ShareLightbox({
           </div>
         </header>
 
-        <div className="share-lightbox-stage">
+        <div
+          className="share-lightbox-stage"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              onClose();
+            }
+          }}
+        >
           <button
             type="button"
             disabled={!hasPrev}
@@ -225,15 +307,56 @@ export function ShareLightbox({
             ←
           </button>
 
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={buildShareThumbUrl(slug, photo.id, 1600, stripMetadata)}
-            srcSet={buildShareThumbSrcSet(slug, photo.id, stripMetadata, [800, 1600])}
-            sizes="100vw"
-            alt={photo.name}
-            decoding="async"
-            className="share-lightbox-img"
-          />
+          {resolvedImageStatus === "error" ? (
+            <div className="share-lightbox-error" role="alert">
+              <p>Preview unavailable for this photograph.</p>
+              <div className="share-lightbox-error-actions">
+                <button
+                  type="button"
+                  onClick={() => setRetryTick((prev) => prev + 1)}
+                  className="share-lightbox-btn"
+                >
+                  Retry preview
+                </button>
+                {allowDownload && (
+                  <a
+                    href={downloadHref}
+                    download
+                    className="share-lightbox-btn share-lightbox-btn-primary"
+                  >
+                    Download file
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div
+              className="share-lightbox-media"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  onClose();
+                }
+              }}
+            >
+              {resolvedImageStatus === "loading" && (
+                <div className="share-lightbox-loading" role="status" aria-live="polite">
+                  Loading photo…
+                </div>
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                key={imageKey}
+                src={buildShareThumbUrl(slug, photo.id, 1600, stripMetadata)}
+                srcSet={buildShareThumbSrcSet(slug, photo.id, stripMetadata, [800, 1600])}
+                sizes="100vw"
+                alt={photo.name}
+                decoding="async"
+                onLoad={() => setImageState({ key: imageKey, status: "loaded" })}
+                onError={() => setImageState({ key: imageKey, status: "error" })}
+                className={`share-lightbox-img ${resolvedImageStatus === "loading" ? "is-loading" : ""}`.trim()}
+              />
+            </div>
+          )}
 
           <button
             type="button"
