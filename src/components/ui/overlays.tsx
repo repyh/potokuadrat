@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { LuX } from "react-icons/lu";
 
 export interface DialogProps {
   open: boolean;
@@ -20,6 +21,37 @@ export interface DrawerProps {
   footer?: ReactNode;
 }
 
+function useModalDialog(open: boolean) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const previousFocusRef = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) {
+      return;
+    }
+    if (open && !el.open) {
+      previousFocusRef.current = document.activeElement;
+      el.showModal();
+    } else if (!open && el.open) {
+      el.close();
+      const previous = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus();
+      }
+    } else if (!open && previousFocusRef.current) {
+      const previous = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus();
+      }
+    }
+  }, [open]);
+
+  return dialogRef;
+}
+
 export function Dialog({
   open,
   onClose,
@@ -28,19 +60,9 @@ export function Dialog({
   children,
   footer,
 }: DialogProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const el = dialogRef.current;
-    if (!el) {
-      return;
-    }
-    if (open && !el.open) {
-      el.showModal();
-    } else if (!open && el.open) {
-      el.close();
-    }
-  }, [open]);
+  const dialogRef = useModalDialog(open);
+  const titleId = useId();
+  const descriptionId = useId();
 
   return (
     <dialog
@@ -52,15 +74,20 @@ export function Dialog({
         }
       }}
       className="ui-dialog"
-      aria-labelledby="ui-dialog-title"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
     >
       <div className="ui-dialog-surface">
         <header className="ui-dialog-header">
           <div>
-            <h2 id="ui-dialog-title" className="ui-dialog-title">
+            <h2 id={titleId} className="ui-dialog-title">
               {title}
             </h2>
-            {description && <p className="ui-dialog-description">{description}</p>}
+            {description && (
+              <p id={descriptionId} className="ui-dialog-description">
+                {description}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -68,14 +95,7 @@ export function Dialog({
             aria-label="Close dialog"
             className="ui-overlay-close"
           >
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
+            <LuX aria-hidden="true" />
           </button>
         </header>
         <div className="ui-dialog-body">{children}</div>
@@ -93,19 +113,9 @@ export function Drawer({
   children,
   footer,
 }: DrawerProps) {
-  const drawerRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const el = drawerRef.current;
-    if (!el) {
-      return;
-    }
-    if (open && !el.open) {
-      el.showModal();
-    } else if (!open && el.open) {
-      el.close();
-    }
-  }, [open]);
+  const drawerRef = useModalDialog(open);
+  const titleId = useId();
+  const descriptionId = useId();
 
   return (
     <dialog
@@ -117,15 +127,20 @@ export function Drawer({
         }
       }}
       className="ui-drawer"
-      aria-labelledby="ui-drawer-title"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
     >
       <div className="ui-drawer-surface">
         <header className="ui-dialog-header">
           <div>
-            <h2 id="ui-drawer-title" className="ui-dialog-title">
+            <h2 id={titleId} className="ui-dialog-title">
               {title}
             </h2>
-            {description && <p className="ui-dialog-description">{description}</p>}
+            {description && (
+              <p id={descriptionId} className="ui-dialog-description">
+                {description}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -133,14 +148,7 @@ export function Drawer({
             aria-label="Close drawer"
             className="ui-overlay-close"
           >
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
+            <LuX aria-hidden="true" />
           </button>
         </header>
         <div className="ui-drawer-body">{children}</div>

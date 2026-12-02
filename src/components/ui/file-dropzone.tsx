@@ -1,6 +1,9 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { LuUpload, LuX } from "react-icons/lu";
+
+import { formatBytes } from "@/contracts/format";
 
 export interface UploadedFileItem {
   name: string;
@@ -17,18 +20,8 @@ export interface FileDropzoneProps {
   onRemoveFile: (fileName: string) => void;
   disabled?: boolean;
   loading?: boolean;
+  loadingLabel?: string;
   error?: string;
-}
-
-function formatFileSize(bytes: number) {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  const kb = bytes / 1024;
-  if (kb < 1024) {
-    return `${kb.toFixed(1)} KB`;
-  }
-  return `${(kb / 1024).toFixed(2)} MB`;
 }
 
 export function FileDropzone({
@@ -41,6 +34,7 @@ export function FileDropzone({
   onRemoveFile,
   disabled = false,
   loading = false,
+  loadingLabel = "Uploading files…",
   error,
 }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -103,17 +97,9 @@ export function FileDropzone({
           className="ui-dropzone-input"
         />
         <div className="ui-dropzone-copy">
-          <svg className="ui-dropzone-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path
-              d="M10 13.5V4.5M10 4.5L6.5 8M10 4.5L13.5 8M4 14.5v1.5h12v-1.5"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <LuUpload className="ui-dropzone-icon" aria-hidden="true" />
           <div>
-            <p className="ui-dropzone-title">{loading ? "Uploading event packet…" : label}</p>
+            <p className="ui-dropzone-title">{loading ? loadingLabel : label}</p>
             <p className="ui-dropzone-hint">{hint}</p>
           </div>
         </div>
@@ -138,7 +124,7 @@ export function FileDropzone({
           {files.map((file) => (
             <li key={file.name} className="ui-dropzone-item">
               <span className="ui-dropzone-filename">{file.name}</span>
-              <span className="ui-dropzone-filesize">{formatFileSize(file.sizeBytes)}</span>
+              <span className="ui-dropzone-filesize">{formatBytes(file.sizeBytes)}</span>
               <button
                 type="button"
                 disabled={isInactive}
@@ -146,14 +132,7 @@ export function FileDropzone({
                 aria-label={`Remove ${file.name}`}
                 className="ui-dropzone-remove"
               >
-                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M4.5 4.5l7 7M11.5 4.5l-7 7"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <LuX aria-hidden="true" />
               </button>
             </li>
           ))}
