@@ -6,7 +6,6 @@ import {
   Dialog,
   Drawer,
   Field,
-  FileDropzone,
   Input,
   Select,
   Tabs,
@@ -143,37 +142,5 @@ describe("UI primitive accessibility contracts", () => {
     expect(new Set(tabIds).size).toBe(4);
     expect(markup).toContain('tabindex="0"');
     expect(markup).toContain('tabindex="-1"');
-  });
-
-  it("uses domain-neutral loading copy on FileDropzone", () => {
-    const defaultLoading = renderToStaticMarkup(
-      createElement(FileDropzone, {
-        id: "dz",
-        label: "Upload logo",
-        hint: "PNG or WebP",
-        files: [],
-        loading: true,
-        onAddFiles: () => {},
-        onRemoveFile: () => {},
-      }),
-    );
-
-    expect(defaultLoading).toContain("Uploading files…");
-    expect(defaultLoading).not.toContain("event packet");
-
-    const customLoading = renderToStaticMarkup(
-      createElement(FileDropzone, {
-        id: "dz-custom",
-        label: "Upload logo",
-        hint: "PNG or WebP",
-        files: [],
-        loading: true,
-        loadingLabel: "Uploading logo…",
-        onAddFiles: () => {},
-        onRemoveFile: () => {},
-      }),
-    );
-
-    expect(customLoading).toContain("Uploading logo…");
   });
 });

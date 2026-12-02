@@ -7,7 +7,7 @@ seam: `src/contracts/**`. Everything else is owned by one side.
 
 | Role | GitHub |
 | --- | --- |
-| Backend | `@Topher` |
+| Backend | `@tophrr` |
 | Frontend UI | `@repyh`, `@VANTER25` |
 | QA and CI | `@toraaxlv` |
 
@@ -18,13 +18,13 @@ backend owner and at least one UI owner; CI and tooling changes need the QA owne
 
 | Area | Owner | Rule |
 | --- | --- | --- |
-| `src/server/**` | Backend (Topher) | Use cases, repositories, Drive, jobs, auth. UI never imports it. |
+| `src/server/**` | Backend (@tophrr) | Use cases, repositories, Drive, jobs, auth. UI never imports it. |
 | `src/contracts/**` | Backend + UI | Shared types and zod schemas. Changes need both reviewers. |
 | `src/features/**` | UI (repyh, VANTER25) | Domain UI and browser interaction. No SQL, no Drive, no auth internals. |
 | `src/components/ui/**` | UI (repyh, VANTER25) | Design system. Backend may consume it, not restyle it. |
 | `src/app/**` | UI, except `src/app/api/**` | Composition only: load data, render a feature, wire a route. |
-| `src/app/api/**` | Backend (Topher) | Route Handler adapters. |
-| `drizzle/**` | Backend (Topher) | Only backend generates migrations. |
+| `src/app/api/**` | Backend (@tophrr) | Route Handler adapters. |
+| `drizzle/**` | Backend (@tophrr) | Only backend generates migrations. |
 | CI, lint, test config, dependencies | QA (toraaxlv) | With the backend owner for dependency changes. |
 
 The ESLint config enforces the first and third rows: `src/features/**` and
@@ -98,8 +98,9 @@ is a seed bug, not something to fake in a component.
   as `GalleryState.access`.
 - Fixtures that are never replaced by the real handler.
 - `drizzle-kit generate` run from the UI workstream.
-- Deleting `src/app/showcase`: it is the living design-system reference. It becomes a
-  dev-only route before release instead of being removed.
+- Reintroducing `/showcase`, `config.json`, or the event-folio primitives. ADR-0001
+  replaced the folio surface with the client gallery; the design system lives in
+  `src/components/ui` and is exercised through real pages and tests.
 
 ## Reviewing across the boundary
 

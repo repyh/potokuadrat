@@ -35,12 +35,6 @@ export {
 } from "./selection-controls";
 
 export {
-  FileDropzone,
-  type FileDropzoneProps,
-  type UploadedFileItem,
-} from "./file-dropzone";
-
-export {
   Alert,
   Banner,
   Skeleton,
@@ -79,14 +73,3 @@ export {
   type DialogProps,
   type DrawerProps,
 } from "./overlays";
-
-export {
-  ScheduleRow,
-  DocumentRow,
-  GuestPassRow,
-  AccessCodeGate,
-  type ScheduleRowProps,
-  type DocumentRowProps,
-  type GuestPassRowProps,
-  type AccessCodeGateProps,
-} from "./event-primitives";

@@ -44,16 +44,23 @@ application, which fetches from Drive and writes the stripped thumbnail to the c
 
 | Area | Owns |
 | --- | --- |
-| `src/app/**` | Pages, layouts, and thin HTTP route adapters |
+| `src/app/**` | Pages, layouts, Server Actions, and thin HTTP route adapters |
 | `src/features/<domain>/**` | Domain UI and browser interactions |
-| `src/server/api/**` | HTTP input validation, authorization, response mapping |
+| `src/app/api/**` | Route Handler adapters: input validation, authorization, response mapping |
 | `src/server/<domain>/**` | Use cases, repository interfaces, persistence adapters |
+| `src/server/analytics/**` | First-party view/download events, visitor hashing, retention |
+| `src/server/audit/**` | Audit log queries, CSV export, retention |
+| `src/server/team/**` | Organizer users, invitations, and roles |
+| `src/server/mail/**` | SMTP configuration and message delivery |
 | `src/server/drive/**` | Drive auth, listing, thumbnail fetch, cache, segment stripping |
 | `src/server/jobs/**` | pg-boss registration and job handlers |
 | `src/server/db/**` | Drizzle connection, schema, migrations access |
 | `src/contracts/**` | Types and schemas shared across the browser/server boundary |
 | `src/components/ui/**` | Generic design-system primitives |
 | `drizzle/**` | Generated database migrations |
+
+There is no `src/server/api` layer. HTTP concerns stay in `src/app/api/**`, which
+delegates to a use case and maps its result to a response.
 
 How the backend and UI workstreams split this repository, run contracts first, and
 review across the boundary is in `docs/WORKFLOW.md`. ESLint enforces the import
@@ -88,6 +95,35 @@ TypeScript types do not validate input. Mark server-only modules with `server-on
   survives a new link. Public and password shares keep favorites in the browser.
 - **Branding is data.** Organization and share rows own title, logo, and accent; no
   static file is read at request time.
+- **Revocation is soft.** Removing a share sets `shares.revoked_at` instead of deleting
+  the row. Access resolves to `unavailable` (404) even with a live cookie, while the
+  slug reservation, client sessions, favorites, analytics, and audit history stay in
+  place. Only deleting the parent album cascades the share away.
+
+## Background jobs
+
+`src/instrumentation.ts` starts pg-boss workers in the app process. The queues are:
+
+- `index-album` — full or incremental Drive listing for one album; one pending job per
+  album, and a failure marks the album `failed`.
+- `warm-thumbnails` — pre-fills the 400, 1600, and 2048 px cache after indexing; one
+  pending job per album.
+- `cleanup` — scheduled daily at 03:00 UTC; prunes analytics and audit rows past
+  retention and enforces the thumbnail cache size and file caps.
+- `send-magic-link`, `send-share-email`, `send-invite` — optional SMTP delivery. Without
+  SMTP the jobs skip delivery and the UI falls back to copied links.
+
+pg-boss keeps its own `pgboss` schema, so `DATABASE_URL` must be a direct connection,
+not a transaction pooler.
+
+## Analytics and audit
+
+Analytics are first-party and best-effort: a gallery view, photo view, and download
+insert never fails the client request. Each event stores the share, optional photo,
+download quality, and a SHA-256 hash of the client address plus the UTC day, so one
+visitor is indistinguishable within a day and across shares. `cleanup` prunes events
+older than `ANALYTICS_RETENTION_MONTHS` (default 12). Audit events use
+`AUDIT_RETENTION_MONTHS` when set and otherwise fall back to the analytics window.
 
 ## Auth and sessions
 
@@ -103,7 +139,7 @@ TypeScript types do not validate input. Mark server-only modules with `server-on
 ## Files and storage
 
 - Postgres stores organizations, users, albums, photos, shares, sessions, favorites,
-  and analytics events. Generated SQL migrations are committed.
+  analytics events, and audit events. Generated SQL migrations are committed.
 - `THUMB_CACHE_DIR` holds `<drive-file-id>-<width>-<mode>.jpg`. The cache has a size
   and file cap with LRU eviction and no backup.
 - `DATABASE_URL` points at the Compose Postgres directly. No transaction pooler; if one

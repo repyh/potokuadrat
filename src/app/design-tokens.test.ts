@@ -106,10 +106,18 @@ describe("DESIGN.md visual token & anti-slop regression checks", () => {
     }
   });
 
-  it("uses solid --paper background on .site-navbar and removes dead showcase-carousel", () => {
+  it("uses solid --paper background on .site-navbar", () => {
     const globals = stripComments(readFileSync(path.join(SRC_ROOT, "app/globals.css"), "utf8"));
     expect(globals).toMatch(/\.site-navbar\s*\{[^}]*background:\s*var\(--paper\);/);
+  });
+
+  it("keeps the ADR-0001 removals out of the tree", () => {
+    const repoRoot = path.resolve(process.cwd());
+    expect(existsSync(path.join(repoRoot, "config.json"))).toBe(false);
+    expect(existsSync(path.join(SRC_ROOT, "app/showcase"))).toBe(false);
     expect(existsSync(path.join(SRC_ROOT, "components/showcase-carousel.tsx"))).toBe(false);
+    expect(existsSync(path.join(SRC_ROOT, "components/ui/file-dropzone.tsx"))).toBe(false);
+    expect(existsSync(path.join(SRC_ROOT, "components/ui/event-primitives.tsx"))).toBe(false);
   });
 
   it("wires --brand-* derived tokens across folio, admin, auth, and preview scopes", () => {
