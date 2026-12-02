@@ -44,7 +44,7 @@ async function loadAllImages(page: Page): Promise<void> {
 async function signIn(page: Page): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
-  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("textbox", { name: "Password" }).fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("navigation", { name: "Admin sections" })).toBeVisible({
     timeout: 15_000,

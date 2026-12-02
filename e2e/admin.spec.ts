@@ -29,10 +29,12 @@ test.describe("dashboard", () => {
     // every click is scoped to the navigation landmark, not the whole page.
     const nav = page.getByRole("navigation", { name: "Admin sections" });
 
+    // Drive left the spine when settings tabs were unified: /admin/drive is now
+    // a redirect into Settings → Integrations, so it is asserted separately
+    // below rather than as a nav link that no longer exists.
     for (const [label, url] of [
       ["Albums", "/admin/albums"],
       ["Shares", "/admin/shares"],
-      ["Drive", "/admin/drive"],
       ["Settings", "/admin/settings"],
     ] as const) {
       await nav.getByRole("link", { name: label }).click();
@@ -44,6 +46,19 @@ test.describe("dashboard", () => {
         "page",
       );
     }
+  });
+
+  test("keeps /admin/drive as a redirect into Settings integrations", async ({ page }) => {
+    // The Drive workspace moved under Settings → Integrations. The old URL is
+    // still a documented entry point, so it must land on the tab that replaced
+    // it instead of 404ing for anyone with a bookmark.
+    await page.goto("/admin/drive");
+
+    await expect(page).toHaveURL(/\/admin\/settings\?tab=integrations$/);
+    await expect(page.getByRole("tab", { name: "Integrations" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   test("lists the seeded album with its photo count", async ({ page }) => {
@@ -164,7 +179,9 @@ test.describe("sign out", () => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await page.getByLabel("Email").fill("admin@potokuadrat.local");
-    await page.getByLabel("Password").fill("potokuadrat-seed");
+    // Pinned to the textbox role: the reveal button also answers to "Password"
+    // through its aria-label, and getByLabel alone is a strict-mode violation.
+    await page.getByRole("textbox", { name: "Password" }).fill("potokuadrat-seed");
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("navigation", { name: "Admin sections" })).toBeVisible({
       timeout: 15_000,
