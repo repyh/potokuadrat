@@ -345,18 +345,22 @@ describe("ShareDetailView & SettingsForm rendered markup (O14 & O8)", () => {
       }),
     );
 
-    // Top sibling Settings sub-navigation
-    expect(markup).toContain('href="/admin/settings"');
-    expect(markup).toContain('href="/admin/settings/users"');
-    expect(markup).toContain('href="/admin/settings/audit"');
+    // Unified Settings tabs with distinct Admin-only tab styling
+    expect(markup).not.toContain("settings-subnav");
+    expect(markup).toContain("General");
+    expect(markup).toContain("My Account");
+    expect(markup).toContain("Integrations");
+    expect(markup).toContain("Account Management");
+    expect(markup).toContain("Audit log");
+    expect(markup).toContain("ui-tab-admin");
     expect(markup).not.toContain("Team &amp; Roles");
 
-    // 7B upload-only logo (no external URL text input) & contrast badge
+    // 7B upload-only logo (no external URL text input) & preview chips
     expect(markup).not.toContain("https://example.com/logo.png");
     expect(markup).toContain("550e8400-e29b-41d4-a716-446655440000.png");
     expect(markup).toContain("Replace logo");
     expect(markup).toContain(">Clear<");
-    expect(markup).toContain("AA pass");
+    expect(markup).toContain("Primary action");
 
     // O8 Analytics retention panel
     expect(markup).toContain("18 months");
@@ -366,8 +370,8 @@ describe("ShareDetailView & SettingsForm rendered markup (O14 & O8)", () => {
     expect(markup).toContain("download_events");
     expect(markup).toContain("audit_events");
 
-    // O8 Drive summary block linking to /admin/drive
-    expect(markup).toContain('href="/admin/drive"');
+    // O8 Drive summary block switching to Integrations tab
+    expect(markup).toContain("Open Integrations →");
     expect(markup).toContain("potokuadrat@project.iam.gserviceaccount.com");
     expect(markup).toContain("Connected (6 folders visible)");
 

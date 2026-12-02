@@ -1,11 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import Link from "next/link";
 
 export interface TabItem {
   id: string;
   label: string;
   count?: number;
+  adminOnly?: boolean;
   content: ReactNode;
 }
 
@@ -68,25 +70,61 @@ export interface PanelProps {
 }
 
 export function Tabs({ ariaLabel, tabs, activeId, onChange }: TabsProps) {
+  const tabsId = useId();
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const activeTab = tabs.find((t) => t.id === activeId) ?? tabs[0];
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (tabs.length === 0) {
+      return;
+    }
+
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+
+    if (nextIndex === null) {
+      return;
+    }
+
+    event.preventDefault();
+    const target = tabs[nextIndex];
+    if (target) {
+      onChange(target.id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  };
 
   return (
     <div className="ui-tabs">
       <div role="tablist" aria-label={ariaLabel} className="ui-tablist">
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const isSelected = tab.id === activeTab?.id;
           return (
             <button
               key={tab.id}
-              id={`tab-${tab.id}`}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
+              id={`${tabsId}-tab-${tab.id}`}
               type="button"
               role="tab"
+              tabIndex={isSelected ? 0 : -1}
               aria-selected={isSelected}
-              aria-controls={`tabpanel-${tab.id}`}
+              aria-controls={`${tabsId}-panel-${tab.id}`}
               onClick={() => onChange(tab.id)}
-              className={`ui-tab ${isSelected ? "ui-tab-active" : ""}`.trim()}
+              onKeyDown={(event) => handleKeyDown(event, index)}
+              className={`ui-tab ${tab.adminOnly ? "ui-tab-admin" : ""} ${isSelected ? "ui-tab-active" : ""}`.trim()}
             >
               <span>{tab.label}</span>
+              {tab.adminOnly && <span className="ui-tab-badge">Admin</span>}
               {typeof tab.count === "number" && (
                 <span className="ui-tab-count">{tab.count}</span>
               )}
@@ -96,9 +134,9 @@ export function Tabs({ ariaLabel, tabs, activeId, onChange }: TabsProps) {
       </div>
       {activeTab && (
         <div
-          id={`tabpanel-${activeTab.id}`}
+          id={`${tabsId}-panel-${activeTab.id}`}
           role="tabpanel"
-          aria-labelledby={`tab-${activeTab.id}`}
+          aria-labelledby={`${tabsId}-tab-${activeTab.id}`}
           className="ui-tabpanel"
         >
           {activeTab.content}
@@ -138,9 +176,9 @@ export function Breadcrumbs({ items }: BreadcrumbsProps) {
           return (
             <li key={item.label} className="ui-breadcrumbs-item">
               {item.href && !isLast ? (
-                <a href={item.href} className="ui-breadcrumbs-link">
+                <Link href={item.href} className="ui-breadcrumbs-link">
                   {item.label}
-                </a>
+                </Link>
               ) : (
                 <span aria-current={isLast ? "page" : undefined} className="ui-breadcrumbs-current">
                   {item.label}

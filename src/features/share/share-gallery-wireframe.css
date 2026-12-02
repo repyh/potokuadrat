@@ -664,6 +664,8 @@
 
   .share-topbar-menu-btn {
     display: inline-flex;
+    width: 40px;
+    height: 40px;
   }
 
   .share-topbar-divider {
@@ -770,9 +772,9 @@
 
   .share-c2-toolbar .share-filter-chip {
     flex: 0 0 auto;
-    min-height: 30px;
-    padding: 0 10px;
-    font-size: 11px;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 12px;
     white-space: nowrap;
   }
 
@@ -819,7 +821,8 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 4px;
+    min-height: 40px;
+    padding: 6px 8px;
     border: 0;
     background: transparent;
     color: var(--quiet);

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { LuMail } from "react-icons/lu";
 
 import type { Photo } from "@/contracts/album";
 import type { CreateShareResponse, IssuedMagicLink, ShareMode } from "@/contracts/share";
@@ -77,21 +78,7 @@ export function MagicLinkSmtpNotice({ smtpConfigured }: { smtpConfigured: boolea
       className={`share-smtp-notice ${smtpConfigured ? "is-enabled" : "is-manual"}`}
       role="status"
     >
-      <svg
-        className="share-smtp-notice-icon"
-        viewBox="0 0 20 20"
-        fill="none"
-        aria-hidden="true"
-      >
-        <rect x="2.5" y="4" width="15" height="12" stroke="currentColor" strokeWidth="1.5" />
-        <path
-          d="m3.25 5 6.75 5.25L16.75 5"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <LuMail className="share-smtp-notice-icon" aria-hidden="true" />
       <div className="share-smtp-notice-copy">
         <p className="share-smtp-notice-title">
           {smtpConfigured
@@ -525,6 +512,7 @@ export function NewShareForm({
               <Input
                 id="share-password"
                 type="password"
+                revealPassword
                 value={password}
                 disabled={submitting}
                 invalid={Boolean(errors.password)}

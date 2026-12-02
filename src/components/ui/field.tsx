@@ -1,4 +1,23 @@
-import type { FieldsetHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+"use client";
+
+import {
+  createContext,
+  useContext,
+  type FieldsetHTMLAttributes,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
+
+export interface FieldContextValue {
+  describedBy?: string;
+  invalid?: boolean;
+}
+
+export const FieldContext = createContext<FieldContextValue>({});
+
+export function useFieldContext(): FieldContextValue {
+  return useContext(FieldContext);
+}
 
 export interface FieldProps extends HTMLAttributes<HTMLDivElement> {
   htmlFor: string;
@@ -41,27 +60,35 @@ export function Field({
   children,
   ...rest
 }: FieldProps) {
+  const describedBy = error
+    ? `${htmlFor}-error`
+    : hint
+      ? `${htmlFor}-hint`
+      : undefined;
+
   return (
-    <div className={`ui-field ${error ? "ui-field-invalid" : ""} ${className}`.trim()} {...rest}>
-      <div className="ui-field-header">
-        <label htmlFor={htmlFor} className="ui-field-label">
-          {label}
-        </label>
-        {optionalLabel && <span className="ui-field-optional">{optionalLabel}</span>}
+    <FieldContext.Provider value={{ describedBy, invalid: Boolean(error) }}>
+      <div className={`ui-field ${error ? "ui-field-invalid" : ""} ${className}`.trim()} {...rest}>
+        <div className="ui-field-header">
+          <label htmlFor={htmlFor} className="ui-field-label">
+            {label}
+          </label>
+          {optionalLabel && <span className="ui-field-optional">{optionalLabel}</span>}
+        </div>
+        {children}
+        {hint && !error && (
+          <p id={`${htmlFor}-hint`} className="ui-field-hint">
+            {hint}
+          </p>
+        )}
+        {error && (
+          <p id={`${htmlFor}-error`} className="ui-field-error" role="alert">
+            <ErrorIcon />
+            <span>{error}</span>
+          </p>
+        )}
       </div>
-      {children}
-      {hint && !error && (
-        <p id={`${htmlFor}-hint`} className="ui-field-hint">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={`${htmlFor}-error`} className="ui-field-error" role="alert">
-          <ErrorIcon />
-          <span>{error}</span>
-        </p>
-      )}
-    </div>
+    </FieldContext.Provider>
   );
 }
 

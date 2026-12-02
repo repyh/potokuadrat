@@ -4,24 +4,27 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import type { DriveStatus, OrganizationSettings } from "@/contracts/admin";
+import type { AuditLogPage } from "@/contracts/audit";
+import type { DriveFolderOption, DriveStatus, OrganizationSettings } from "@/contracts/admin";
+import type { TeamOverviewResponse } from "@/contracts/team";
 import { ACCENT_PRESETS, isLocalBrandingLogoPath } from "@/contracts/branding";
 import {
   getDriveStatusAction,
   updateOrganizationSettingsAction,
 } from "@/app/admin/settings/actions";
 import { BrandMark } from "@/components/brand-mark";
-import { Alert, Button, Field, Input, Switch, Tabs } from "@/components/ui";
+import { Alert, Button, Field, Fieldset, Input, Switch, Tabs } from "@/components/ui";
 
 import "./share-settings-analytics.css";
+import { AuditLogView } from "./audit-log-view";
 import { DerivedPaletteStrip } from "./derived-palette-strip";
+import { DriveView } from "./drive-view";
 import {
   BRAND_INK_HEX,
   BRAND_SURFACE_HEX,
   DEFAULT_BRAND_ACCENT_HEX,
   evaluateAccentContrast,
   formatBrandingLogoFilename,
-  formatContrastRatio,
   isValidHexColor,
   validateBrandingLogoFile,
 } from "./branding-override";
@@ -31,6 +34,19 @@ import {
   MIN_ORGANIZER_PASSWORD_LENGTH,
   validateOrganizerPasswordChange,
 } from "./share-analytics";
+import { UsersManagementView } from "./users-management-view";
+
+const EMPTY_TEAM_OVERVIEW: TeamOverviewResponse = {
+  members: [],
+  invitations: [],
+};
+
+const EMPTY_AUDIT_PAGE: AuditLogPage = {
+  events: [],
+  total: 0,
+  page: 1,
+  limit: 25,
+};
 
 export interface SettingsFormProps {
   initialSettings: OrganizationSettings;
@@ -41,6 +57,17 @@ export interface SettingsFormProps {
     email: string;
     role: string;
   };
+  initialTab?: string;
+  driveOverview?: {
+    folders: DriveFolderOption[];
+    foldersError: string | null;
+  };
+  teamOverview?: TeamOverviewResponse;
+  currentUserId?: string;
+  smtpConfigured?: boolean;
+  auditPage?: AuditLogPage;
+  auditRetentionMonths?: number;
+  now?: number;
 }
 
 export function SettingsForm({
@@ -48,9 +75,17 @@ export function SettingsForm({
   driveStatus: initialDriveStatus,
   serviceAccountEmail = null,
   currentUser,
+  initialTab = "general",
+  driveOverview,
+  teamOverview,
+  currentUserId = "",
+  smtpConfigured = false,
+  auditPage,
+  auditRetentionMonths,
+  now = 0,
 }: SettingsFormProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("branding");
+  const [activeTab, setActiveTab] = useState(initialTab);
 
   const [name, setName] = useState(initialSettings.name);
   const [title, setTitle] = useState(initialSettings.title ?? "");
@@ -375,22 +410,6 @@ export function SettingsForm({
         </div>
       </header>
 
-      <nav className="settings-subnav" aria-label="Settings pages">
-        <Link
-          href="/admin/settings"
-          aria-current="page"
-          className="settings-subnav-link is-active"
-        >
-          Branding &amp; Delivery
-        </Link>
-        <Link href="/admin/settings/users" className="settings-subnav-link">
-          Users
-        </Link>
-        <Link href="/admin/settings/audit" className="settings-subnav-link">
-          Audit log
-        </Link>
-      </nav>
-
       {feedback && (
         <Alert
           tone={feedback.tone}
@@ -408,33 +427,19 @@ export function SettingsForm({
           onChange={setActiveTab}
           tabs={[
             {
-              id: "branding",
-              label: "Branding & Delivery",
+              id: "general",
+              label: "General",
               content: (
                 <div className="admin-settings-panel">
-                  <div className="settings-o8-columns">
-                    <form
-                      onSubmit={handleSubmit}
-                      className="settings-o8-main"
-                      noValidate
+                  <form
+                    onSubmit={handleSubmit}
+                    className="admin-settings-sections"
+                    noValidate
+                  >
+                    <Fieldset
+                      legend="Organization branding"
+                      description="Default studio identity inherited by every guest share folio unless overridden per share."
                     >
-                      <section
-                        className="settings-card"
-                        aria-labelledby="settings-branding-heading"
-                      >
-                        <div className="settings-card-head">
-                          <h2
-                            id="settings-branding-heading"
-                            className="settings-card-eyebrow"
-                          >
-                            Organization branding
-                          </h2>
-                        </div>
-
-                        <p className="settings-card-copy">
-                          Default studio identity inherited by every guest share folio
-                          unless overridden per share.
-                        </p>
 
                         <div className="specimen-form-grid">
                           <Field
@@ -580,29 +585,7 @@ export function SettingsForm({
                                       On paper
                                     </span>
                                   </div>
-
-                                  <div className="settings-contrast-ratios">
-                                    <span>
-                                      vs ink ({BRAND_INK_HEX}):{" "}
-                                      <strong>
-                                        {formatContrastRatio(contrastReport.inkRatio)}
-                                      </strong>
-                                      {contrastReport.passesInkAA ? " · AA pass" : ""}
-                                    </span>
-                                    <span>
-                                      vs surface ({BRAND_SURFACE_HEX}):{" "}
-                                      <strong>
-                                        {formatContrastRatio(contrastReport.surfaceRatio)}
-                                      </strong>
-                                      {contrastReport.passesSurfaceAA ? " · AA pass" : ""}
-                                      {!contrastReport.passesAA ? " · Low" : ""}
-                                    </span>
-                                  </div>
                                 </div>
-                                <p className="settings-contrast-note">
-                                  {trimmedAccent ? "" : "Default accent · "}
-                                  {contrastReport.message}
-                                </p>
                                 {trimmedAccent && contrastReport.passesAA && (
                                   <DerivedPaletteStrip accentHex={contrastReport.hex} />
                                 )}
@@ -686,67 +669,52 @@ export function SettingsForm({
                             </div>
                           </div>
                         </Field>
-                      </section>
+                    </Fieldset>
 
-                      <section
-                        className="settings-card"
-                        aria-labelledby="settings-privacy-heading"
-                      >
-                        <div className="settings-card-head">
-                          <h2
-                            id="settings-privacy-heading"
-                            className="settings-card-eyebrow"
-                          >
-                            Delivery &amp; privacy
-                          </h2>
-                        </div>
+                    <Fieldset
+                      legend="Delivery & privacy"
+                      description="Control EXIF/IPTC metadata stripping on thumbnails and web exports, plus studio footer attribution."
+                    >
+                      <div className="specimen-selection-stack">
+                        <Switch
+                          id="strip-metadata"
+                          checked={stripMetadata}
+                          onChange={setStripMetadata}
+                          disabled={saving}
+                          label="Strip EXIF & IPTC metadata by default"
+                          description="EXIF, XMP, IPTC, and GPS removed before caching. Recommended for public client links."
+                        />
 
-                        <p className="settings-card-copy">
-                          Control EXIF/IPTC metadata stripping on thumbnails and web
-                          exports, plus studio footer attribution.
-                        </p>
+                        {!stripMetadata && (
+                          <div className="settings-privacy-warning">
+                            <Alert
+                              tone="warning"
+                              title="EXIF & GPS metadata will remain in thumbnails"
+                              action={
+                                <Link
+                                  href="/admin/settings/audit"
+                                  className="ui-btn ui-btn-secondary ui-btn-sm settings-privacy-audit-link"
+                                >
+                                  <span className="ui-btn-label">View audit log</span>
+                                </Link>
+                              }
+                            >
+                              Disabling EXIF/IPTC stripping leaves camera metadata, author
+                              fields, and GPS coordinates embedded in generated thumbnails
+                              and web exports. Original files on Google Drive remain
+                              untouched.
+                            </Alert>
+                          </div>
+                        )}
 
-                        <div className="specimen-selection-stack">
-                          <Switch
-                            id="strip-metadata"
-                            checked={stripMetadata}
-                            onChange={setStripMetadata}
-                            disabled={saving}
-                            label="Strip EXIF & IPTC metadata by default"
-                            description="EXIF, XMP, IPTC, and GPS removed before caching. Recommended for public client links."
-                          />
-
-                          {!stripMetadata && (
-                            <div className="settings-privacy-warning">
-                              <Alert
-                                tone="warning"
-                                title="EXIF & GPS metadata will remain in thumbnails"
-                                action={
-                                  <Link
-                                    href="/admin/settings/audit"
-                                    className="ui-btn ui-btn-secondary ui-btn-sm settings-privacy-audit-link"
-                                  >
-                                    <span className="ui-btn-label">View audit log</span>
-                                  </Link>
-                                }
-                              >
-                                Disabling EXIF/IPTC stripping leaves camera metadata, author
-                                fields, and GPS coordinates embedded in generated thumbnails
-                                and web exports. Original files on Google Drive remain
-                                untouched.
-                              </Alert>
-                            </div>
-                          )}
-
-                          <Switch
-                            id="footer-enabled"
-                            checked={footerEnabled}
-                            onChange={setFooterEnabled}
-                            disabled={saving}
-                            label="Show studio attribution in share footer"
-                          />
-                        </div>
-                      </section>
+                        <Switch
+                          id="footer-enabled"
+                          checked={footerEnabled}
+                          onChange={setFooterEnabled}
+                          disabled={saving}
+                          label="Show studio attribution in share footer"
+                        />
+                      </div>
 
                       <div className="admin-settings-actions">
                         <Button
@@ -759,85 +727,57 @@ export function SettingsForm({
                           Save settings
                         </Button>
                       </div>
-                    </form>
+                    </Fieldset>
+                  </form>
 
-                    <aside
-                      className="settings-o8-aside"
-                      aria-label="Analytics retention and Drive status"
-                    >
-                      <section
-                        className="settings-card"
-                        aria-labelledby="settings-analytics-heading"
-                      >
-                        <div className="settings-card-head">
-                          <h2
-                            id="settings-analytics-heading"
-                            className="settings-card-eyebrow"
-                          >
-                            Analytics
-                          </h2>
-                        </div>
+                  <div className="admin-settings-sections">
+                    <Fieldset legend="Analytics">
+                      <div className="settings-retention-row">
+                        <span className="settings-retention-label">Retention</span>
+                        <strong className="settings-retention-value">
+                          {retention.windowLabel}
+                        </strong>
+                      </div>
 
-                        <div className="settings-retention-row">
-                          <span className="settings-retention-label">Retention</span>
-                          <strong className="settings-retention-value">
-                            {retention.windowLabel}
-                          </strong>
-                        </div>
+                      <div className="settings-retention-meta">
+                        <span className="settings-retention-env">
+                          Configured via <code>{retention.envVar}</code>
+                        </span>
+                        <p className="settings-card-copy">{retention.privacySummary}</p>
+                        <p className="settings-card-copy">{retention.pruningSummary}</p>
+                      </div>
+                    </Fieldset>
 
-                        <div className="settings-retention-meta">
-                          <span className="settings-retention-env">
-                            Configured via <code>{retention.envVar}</code>
-                          </span>
-                          <p className="settings-card-copy">{retention.privacySummary}</p>
-                          <p className="settings-card-copy">{retention.pruningSummary}</p>
-                        </div>
-                      </section>
+                    <Fieldset legend="Drive">
+                      <Alert tone={driveSummary.tone} title={driveSummary.statusLabel}>
+                        <strong>{driveSummary.headline}</strong> — {driveSummary.detail}
+                      </Alert>
 
-                      <section
-                        className="settings-card"
-                        aria-labelledby="settings-drive-heading"
-                      >
-                        <div className="settings-card-head">
-                          <h2
-                            id="settings-drive-heading"
-                            className="settings-card-eyebrow"
-                          >
-                            Drive
-                          </h2>
-                          <span className={`admin-status-pill ${driveSummary.pillClass}`}>
-                            {driveSummary.statusLabel}
-                          </span>
-                        </div>
-
-                        <p className="settings-card-copy">
-                          <strong>{driveSummary.headline}</strong> — {driveSummary.detail}
-                        </p>
-
-                        <div className="settings-drive-account">
-                          <span>Service account</span>
-                          {serviceAccountEmail ? (
-                            <code>{serviceAccountEmail}</code>
-                          ) : (
-                            <span>
-                              Read from <code>GOOGLE_DRIVE_KEY_FILE</code> on the server.
-                            </span>
-                          )}
+                      <div className="settings-drive-account">
+                        <span>Service account</span>
+                        {serviceAccountEmail ? (
+                          <code>{serviceAccountEmail}</code>
+                        ) : (
                           <span>
-                            Folders must be shared with this service account (Viewer).
+                            Read from <code>GOOGLE_DRIVE_KEY_FILE</code> on the server.
                           </span>
-                        </div>
+                        )}
+                        <span>
+                          Folders must be shared with this service account (Viewer).
+                        </span>
+                      </div>
 
-                        <div className="settings-drive-footer">
-                          <Link
-                            href="/admin/drive"
-                            className="ui-btn ui-btn-secondary ui-btn-sm"
-                          >
-                            <span className="ui-btn-label">Open Drive overview →</span>
-                          </Link>
-                        </div>
-                      </section>
-                    </aside>
+                      <div className="settings-drive-footer">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setActiveTab("integrations")}
+                        >
+                          Open Integrations →
+                        </Button>
+                      </div>
+                    </Fieldset>
                   </div>
                 </div>
               ),
@@ -847,136 +787,170 @@ export function SettingsForm({
               label: "My Account",
               content: (
                 <div className="admin-settings-panel">
-                  <div className="admin-account-group">
-                    <h2 className="admin-subsection-title">Profile</h2>
-                    <p className="admin-settings-intro">
-                      Update your organizer display name for this installation.
-                    </p>
+                  <div className="admin-settings-sections">
+                    <Fieldset
+                      legend="Profile"
+                      description="Update your organizer display name for this installation."
+                    >
+                      <div className="specimen-form-grid">
+                        <Field htmlFor="account-name" label="Display name">
+                          <Input
+                            id="account-name"
+                            value={accountName}
+                            onChange={(e) => setAccountName(e.target.value)}
+                            disabled={savingAccount}
+                          />
+                        </Field>
 
-                    <div className="specimen-form-grid">
-                      <Field htmlFor="account-name" label="Display name">
-                        <Input
-                          id="account-name"
-                          value={accountName}
-                          onChange={(e) => setAccountName(e.target.value)}
-                          disabled={savingAccount}
-                        />
-                      </Field>
+                        <Field htmlFor="account-email" label="Email">
+                          <Input id="account-email" value={currentUser.email} disabled />
+                        </Field>
+                      </div>
 
-                      <Field htmlFor="account-email" label="Email">
-                        <Input id="account-email" value={currentUser.email} disabled />
-                      </Field>
-                    </div>
+                      <div>
+                        <Button
+                          variant="secondary"
+                          loading={savingAccount}
+                          disabled={!accountName.trim() || savingAccount}
+                          onClick={() => void handleSaveAccountName()}
+                        >
+                          Update profile
+                        </Button>
+                      </div>
+                    </Fieldset>
 
-                    <div>
-                      <Button
-                        variant="secondary"
-                        loading={savingAccount}
-                        disabled={!accountName.trim() || savingAccount}
-                        onClick={() => void handleSaveAccountName()}
-                      >
-                        Update profile
-                      </Button>
-                    </div>
-                  </div>
+                    <Fieldset
+                      legend="Password"
+                      description={`Rotate your sign-in password. New passwords require at least ${MIN_ORGANIZER_PASSWORD_LENGTH} characters.`}
+                    >
+                      <div className="specimen-form-grid">
+                        <Field htmlFor="account-current-password" label="Current password">
+                          <Input
+                            id="account-current-password"
+                            type="password"
+                            revealPassword
+                            autoComplete="current-password"
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            disabled={savingPassword}
+                          />
+                        </Field>
 
-                  <div className="admin-account-group is-separated">
-                    <h2 className="admin-subsection-title">Password</h2>
-                    <p className="admin-settings-intro">
-                      Rotate your sign-in password. New passwords require at least{" "}
-                      {MIN_ORGANIZER_PASSWORD_LENGTH} characters.
-                    </p>
+                        <Field
+                          htmlFor="account-new-password"
+                          label="New password"
+                          hint={`At least ${MIN_ORGANIZER_PASSWORD_LENGTH} characters.`}
+                        >
+                          <Input
+                            id="account-new-password"
+                            type="password"
+                            revealPassword
+                            autoComplete="new-password"
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            disabled={savingPassword}
+                          />
+                        </Field>
+                      </div>
 
-                    <div className="specimen-form-grid">
-                      <Field htmlFor="account-current-password" label="Current password">
-                        <Input
-                          id="account-current-password"
-                          type="password"
-                          autoComplete="current-password"
-                          value={currentPassword}
-                          onChange={(e) => setCurrentPassword(e.target.value)}
-                          disabled={savingPassword}
-                        />
-                      </Field>
-
-                      <Field
-                        htmlFor="account-new-password"
-                        label="New password"
-                        hint={`At least ${MIN_ORGANIZER_PASSWORD_LENGTH} characters.`}
-                      >
-                        <Input
-                          id="account-new-password"
-                          type="password"
-                          autoComplete="new-password"
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          disabled={savingPassword}
-                        />
-                      </Field>
-                    </div>
-
-                    <div>
-                      <Button
-                        variant="secondary"
-                        loading={savingPassword}
-                        disabled={!currentPassword || !newPassword || savingPassword}
-                        onClick={() => void handleChangePassword()}
-                      >
-                        Change password
-                      </Button>
-                    </div>
+                      <div>
+                        <Button
+                          variant="secondary"
+                          loading={savingPassword}
+                          disabled={!currentPassword || !newPassword || savingPassword}
+                          onClick={() => void handleChangePassword()}
+                        >
+                          Change password
+                        </Button>
+                      </div>
+                    </Fieldset>
                   </div>
                 </div>
               ),
             },
             {
-              id: "system",
-              label: "System",
+              id: "integrations",
+              label: "Integrations",
+              adminOnly: true,
               content: (
                 <div className="admin-settings-panel">
-                  <p className="admin-settings-intro">
-                    Live database and Google Drive service-account diagnostics.
-                  </p>
-
-                  <Alert
-                    tone={
-                      dbHealth === "up"
-                        ? "success"
-                        : dbHealth === "down"
-                          ? "danger"
-                          : "neutral"
-                    }
-                    title={
-                      dbHealth === "up"
-                        ? "Postgres database reachable"
-                        : dbHealth === "down"
-                          ? "Postgres database unreachable"
-                          : "Database check not run yet"
-                    }
-                  >
-                    Checked via <code>/api/health</code>.
-                  </Alert>
-
-                  <Alert tone={driveSummary.tone} title={driveSummary.headline}>
-                    {driveSummary.detail}
-                  </Alert>
-
-                  <div className="specimen-inline-cluster">
-                    <Button
-                      variant="secondary"
-                      loading={checkingHealth}
-                      onClick={() => void handleRunHealthCheck()}
+                  <div className="admin-settings-sections">
+                    <Fieldset
+                      legend="Diagnostics"
+                      description="Live database and Google Drive service-account diagnostics."
                     >
-                      Run health check
-                    </Button>
-                    <Link
-                      href="/admin/drive"
-                      className="ui-btn ui-btn-ghost ui-btn-md"
-                    >
-                      <span className="ui-btn-label">Inspect Drive →</span>
-                    </Link>
+                      <Alert
+                        tone={
+                          dbHealth === "up"
+                            ? "success"
+                            : dbHealth === "down"
+                              ? "danger"
+                              : "neutral"
+                        }
+                        title={
+                          dbHealth === "up"
+                            ? "Postgres database reachable"
+                            : dbHealth === "down"
+                              ? "Postgres database unreachable"
+                              : "Database check not run yet"
+                        }
+                      >
+                        Checked via <code>/api/health</code>.
+                      </Alert>
+
+                      <Alert tone={driveSummary.tone} title={driveSummary.headline}>
+                        {driveSummary.detail}
+                      </Alert>
+
+                      <div className="specimen-inline-cluster">
+                        <Button
+                          variant="secondary"
+                          loading={checkingHealth}
+                          onClick={() => void handleRunHealthCheck()}
+                        >
+                          Run health check
+                        </Button>
+                      </div>
+                    </Fieldset>
+
+                    <DriveView
+                      embedded
+                      status={driveStatus}
+                      serviceAccountEmail={serviceAccountEmail}
+                      folders={driveOverview?.folders ?? []}
+                      foldersError={driveOverview?.foldersError ?? null}
+                      now={now}
+                    />
                   </div>
                 </div>
+              ),
+            },
+            {
+              id: "account-management",
+              label: "Account Management",
+              adminOnly: true,
+              content: (
+                <UsersManagementView
+                  embedded
+                  initialOverview={teamOverview ?? EMPTY_TEAM_OVERVIEW}
+                  currentUserId={currentUserId}
+                  smtpConfigured={smtpConfigured}
+                  now={now}
+                />
+              ),
+            },
+            {
+              id: "audit-log",
+              label: "Audit log",
+              adminOnly: true,
+              content: (
+                <AuditLogView
+                  embedded
+                  initialPage={auditPage ?? EMPTY_AUDIT_PAGE}
+                  initialRetentionMonths={
+                    auditRetentionMonths ?? initialSettings.analyticsRetentionMonths
+                  }
+                />
               ),
             },
           ]}

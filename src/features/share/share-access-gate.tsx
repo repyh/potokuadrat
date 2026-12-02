@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { LuArrowRight, LuClock, LuMail } from "react-icons/lu";
 
 import type { GalleryAccess, GalleryPreview } from "@/contracts/share";
 import { Button, Field, Input } from "@/components/ui";
@@ -43,60 +44,6 @@ export interface MagicLinkSentPanelProps {
   onPasteToken: () => void;
 }
 
-function ArrowRightIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M3.25 8h9.25M8.75 4.25 12.5 8l-3.75 3.75"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg
-      className="share-gate-state-icon"
-      viewBox="0 0 20 20"
-      fill="none"
-      aria-hidden="true"
-    >
-      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.5" />
-      <path
-        d="M10 6v4.25l2.75 1.75"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function MailIcon() {
-  return (
-    <svg
-      className="share-gate-state-icon"
-      viewBox="0 0 20 20"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect x="2.5" y="4" width="15" height="12" stroke="currentColor" strokeWidth="1.5" />
-      <path
-        d="m3.25 5 6.75 5.25L16.75 5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function GatePanel({ eyebrow, title, description, icon, children }: GatePanelProps) {
   return (
     <section className="share-gate-card" aria-labelledby="share-gate-heading">
@@ -134,7 +81,7 @@ export function MagicLinkSentPanel({
   return (
     <GatePanel
       eyebrow={copy.eyebrow}
-      icon={<MailIcon />}
+      icon={<LuMail className="share-gate-state-icon" aria-hidden="true" />}
       title={copy.title}
       description={copy.description}
     >
@@ -384,8 +331,14 @@ export function ShareAccessGate({
             <Input
               id="share-password"
               type="password"
+              revealPassword
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (error) {
+                  setError(null);
+                }
+              }}
               autoFocus
               required
               disabled={submitting}
@@ -399,7 +352,7 @@ export function ShareAccessGate({
             variant="primary"
             loading={submitting}
             className="share-gate-submit"
-            iconRight={<ArrowRightIcon />}
+            iconRight={<LuArrowRight aria-hidden="true" />}
           >
             Unlock album
           </Button>
@@ -465,7 +418,7 @@ export function ShareAccessGate({
               variant="primary"
               loading={submitting}
               className="share-gate-submit"
-              iconRight={<ArrowRightIcon />}
+              iconRight={<LuArrowRight aria-hidden="true" />}
             >
               Open folio
             </Button>
@@ -525,7 +478,7 @@ export function ShareAccessGate({
             variant="primary"
             loading={submitting}
             className="share-gate-submit"
-            iconRight={<ArrowRightIcon />}
+            iconRight={<LuArrowRight aria-hidden="true" />}
           >
             Send sign-in link
           </Button>
@@ -552,7 +505,7 @@ export function ShareAccessGate({
     return (
       <GatePanel
         eyebrow="Link expired"
-        icon={<ClockIcon />}
+        icon={<LuClock className="share-gate-state-icon" aria-hidden="true" />}
         title={preview?.title ? `${preview.title} has expired` : "This share link has expired"}
         description="The viewing window for this folio has closed. Ask the photographer for a new link if you still need access."
       />

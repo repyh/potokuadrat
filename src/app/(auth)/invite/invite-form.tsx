@@ -45,6 +45,7 @@ export function InviteForm({ token, email }: InviteFormProps) {
           id="invite-password"
           name="password"
           type="password"
+          revealPassword
           autoComplete="new-password"
           minLength={12}
           required
