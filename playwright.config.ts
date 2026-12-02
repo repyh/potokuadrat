@@ -97,6 +97,47 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      // Responsive and cross-browser coverage. Runs on all three engines because
+      // the whole point is that a layout which survives Chromium can still break
+      // in WebKit (different subpixel rounding, different flex/grid defaults).
+      // One project per engine keeps a WebKit-only failure readable instead of
+      // hiding it inside a mixed result.
+      //
+      // The organizer half of the spec signs in through the shared storage state,
+      // so every project depends on `setup` exactly like the `admin` project does.
+      name: "responsive-chromium",
+      testMatch: "**/responsive.spec.ts",
+      dependencies: ["setup"],
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: ".e2e/admin.json",
+        // The touch-swipe test needs `TouchEvent` to exist in the page. Without
+        // hasTouch the constructor is undefined and dispatchEvent fails silently,
+        // which looks exactly like a broken swipe handler.
+        hasTouch: true,
+      },
+    },
+    {
+      name: "responsive-firefox",
+      testMatch: "**/responsive.spec.ts",
+      dependencies: ["setup"],
+      use: {
+        ...devices["Desktop Firefox"],
+        storageState: ".e2e/admin.json",
+        hasTouch: true,
+      },
+    },
+    {
+      name: "responsive-webkit",
+      testMatch: "**/responsive.spec.ts",
+      dependencies: ["setup"],
+      use: {
+        ...devices["Desktop Safari"],
+        storageState: ".e2e/admin.json",
+        hasTouch: true,
+      },
+    },
+    {
       name: "admin",
       testMatch: "**/admin.spec.ts",
       dependencies: ["setup"],
