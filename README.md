@@ -285,10 +285,12 @@ status probe.
 | `GET /s/:slug` | Public gallery page; gate, gallery, or unavailable state |
 | `GET /api/health` | Liveness and readiness; `200` only when Postgres is reachable |
 | `GET /api/branding/logo/:filename` | Uploaded logo bytes with immutable caching |
+| `GET /favicon.ico` | Favicon from the uploaded organization logo, or the shipped default |
 | `GET /api/invitations/accept?token=` | Preview an invitation and its organization |
 | `POST /api/invitations/accept` | Accept an invitation and create the user |
 | `/api/auth/*` | Better Auth session, sign-in, sign-out, and callback handlers |
 | `/setup`, `/login`, `/invite` | First-run setup, organizer sign-in, and invitation acceptance pages |
+| `/share-unavailable` | Internal 404 target for unknown, revoked, or failed-album shares |
 
 ## Security notes
 
