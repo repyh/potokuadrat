@@ -7,16 +7,20 @@
   gap: 10px;
 }
 
-.admin-spine-marker {
-  width: 5px;
-  height: 5px;
+.admin-spine-icon {
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
-  background: color-mix(in srgb, var(--paper) 22%, transparent);
-  transition: background-color 140ms ease;
+  color: color-mix(in srgb, var(--paper) 62%, transparent);
+  transition: color 140ms ease;
 }
 
-.admin-spine-link.is-active .admin-spine-marker {
-  background: color-mix(in srgb, var(--accent) 82%, var(--paper));
+.admin-spine-link:hover .admin-spine-icon {
+  color: var(--paper);
+}
+
+.admin-spine-link.is-active .admin-spine-icon {
+  color: color-mix(in srgb, var(--accent) 82%, var(--paper));
 }
 
 .admin-spine-profile {

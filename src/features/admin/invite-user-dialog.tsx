@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { LuMail, LuSend } from "react-icons/lu";
 
 import type { IssuedUserInvite, UserRole } from "@/contracts/team";
 import { Alert, Button, Dialog, Field, Input } from "@/components/ui";
@@ -18,45 +19,6 @@ export interface InviteUserDialogProps {
   smtpConfigured: boolean;
   onClose: () => void;
   onInvited: (issued: IssuedUserInvite) => void;
-}
-
-function MailIcon() {
-  return (
-    <svg
-      className="team-invite-note-icon"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect
-        x="1.75"
-        y="3.25"
-        width="12.5"
-        height="9.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M2.25 4l5.75 4.25L13.75 4"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function SendIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M14 2L7.5 8.5M14 2l-4.25 12-2.25-5.5L2 6.25 14 2z"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 export function InviteUserDialog({
@@ -184,7 +146,7 @@ export function InviteUserDialog({
               variant="primary"
               loading={submitting}
               disabled={submitting}
-              iconRight={<SendIcon />}
+              iconRight={<LuSend aria-hidden="true" />}
             >
               {submitLabel}
             </Button>
@@ -222,7 +184,7 @@ export function InviteUserDialog({
           </Alert>
 
           <div className="team-invite-note">
-            <MailIcon />
+            <LuMail className="team-invite-note-icon" aria-hidden="true" />
             <p>
               Invited <strong>{issued.invitation.email}</strong> as{" "}
               <strong>{issued.invitation.role === "admin" ? "Admin" : "Member"}</strong>.
@@ -299,7 +261,7 @@ export function InviteUserDialog({
           </fieldset>
 
           <div className="team-invite-note">
-            <MailIcon />
+            <LuMail className="team-invite-note-icon" aria-hidden="true" />
             <p>
               Invitations expire after 7 days. Sending is rate-limited to 3 attempts per
               email every 10 minutes.

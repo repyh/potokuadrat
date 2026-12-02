@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { LuMail, LuPlus } from "react-icons/lu";
 
 import {
   USER_ROLES,
@@ -51,6 +52,7 @@ export interface UsersManagementViewProps {
   smtpConfigured: boolean;
   /** Server timestamp so relative timestamps match between SSR and hydration. */
   now: number;
+  embedded?: boolean;
 }
 
 const ROLE_SELECT_OPTIONS = USER_ROLES.map((role) => ({
@@ -58,50 +60,12 @@ const ROLE_SELECT_OPTIONS = USER_ROLES.map((role) => ({
   label: formatUserRole(role),
 }));
 
-function PlusIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M8 3v10M3 8h10"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function MailIcon() {
-  return (
-    <svg
-      className="team-invitation-icon"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect
-        x="1.75"
-        y="3.25"
-        width="12.5"
-        height="9.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M2.25 4l5.75 4.25L13.75 4"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export function UsersManagementView({
   initialOverview,
   currentUserId,
   smtpConfigured,
   now,
+  embedded = false,
 }: UsersManagementViewProps) {
   const [members, setMembers] = useState<TeamMember[]>(initialOverview.members);
   const [invitations, setInvitations] = useState<TeamInvitation[]>(
@@ -414,12 +378,18 @@ export function UsersManagementView({
     : null;
   const removeGuard = removeTarget ? canRemoveMember(removeTarget, members) : null;
 
-  return (
-    <section className="admin-page" aria-labelledby="users-heading">
+  const content = (
+    <>
       <header className="admin-page-header">
         <div>
           <div className="admin-page-title">
-            <h1 id="users-heading">Users &amp; roles</h1>
+            {embedded ? (
+              <h2 id="users-heading" className="admin-subsection-title">
+                Account Management
+              </h2>
+            ) : (
+              <h1 id="users-heading">Account Management</h1>
+            )}
             <span className="admin-page-sub" aria-label={`${activeCount} active users`}>
               {activeCount}
             </span>
@@ -433,28 +403,30 @@ export function UsersManagementView({
         <Button
           variant="primary"
           size="md"
-          iconRight={<PlusIcon />}
+          iconRight={<LuPlus aria-hidden="true" />}
           onClick={() => setInviteOpen(true)}
         >
           Invite user
         </Button>
       </header>
 
-      <nav className="team-settings-nav" aria-label="Settings sections">
-        {SETTINGS_SUBNAV_ITEMS.map((item) => {
-          const isActive = item.id === "users";
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive ? "page" : undefined}
-              className={`team-settings-nav-link ${isActive ? "is-active" : ""}`.trim()}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
+      {!embedded && (
+        <nav className="team-settings-nav" aria-label="Settings sections">
+          {SETTINGS_SUBNAV_ITEMS.map((item) => {
+            const isActive = item.id === "users";
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`team-settings-nav-link ${isActive ? "is-active" : ""}`.trim()}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       {feedback && (
         <Alert
@@ -661,7 +633,7 @@ export function UsersManagementView({
               return (
                 <li key={invitation.id} className="team-invitation-row">
                   <div className="team-invitation-main">
-                    <MailIcon />
+                    <LuMail className="team-invitation-icon" aria-hidden="true" />
                     <div className="team-invitation-copy">
                       <div className="team-invitation-email-line">
                         <span className="team-invitation-email">{invitation.email}</span>
@@ -861,6 +833,16 @@ export function UsersManagementView({
           </div>
         )}
       </Dialog>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="admin-settings-panel">{content}</div>;
+  }
+
+  return (
+    <section className="admin-page" aria-labelledby="users-heading">
+      {content}
     </section>
   );
 }

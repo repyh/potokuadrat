@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
+import { LuCopy, LuDownload } from "react-icons/lu";
 
 import type { AuditEventSummary, AuditLogPage, AuditRange } from "@/contracts/audit";
 import { Alert, Button, EmptyState, Select } from "@/components/ui";
@@ -37,41 +38,7 @@ export interface AuditLogViewProps {
   initialRetentionMonths: number;
   initialCategory?: AuditCategoryFilter;
   initialRange?: AuditRange;
-}
-
-function DownloadIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M8 2.5v8M4.75 7.5L8 10.75L11.25 7.5M2.75 13h10.5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function CopyIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect
-        x="5.25"
-        y="5.25"
-        width="8"
-        height="8.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M10.75 5.25V2.75h-8v8.5h2.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="square"
-      />
-    </svg>
-  );
+  embedded?: boolean;
 }
 
 export function AuditLogView({
@@ -79,6 +46,7 @@ export function AuditLogView({
   initialRetentionMonths,
   initialCategory = "all",
   initialRange = "30d",
+  embedded = false,
 }: AuditLogViewProps) {
   const [category, setCategory] = useState<AuditCategoryFilter>(initialCategory);
   const [range, setRange] = useState<AuditRange>(initialRange);
@@ -258,11 +226,17 @@ export function AuditLogView({
   const afterIsWarning = selectedEvent ? isPrivacyExposureChange(selectedEvent) : false;
   const isCopied = Boolean(selectedEvent && copiedId === selectedEvent.id);
 
-  return (
-    <section className="admin-page" aria-labelledby="audit-log-heading">
+  const content = (
+    <>
       <header className="admin-page-header">
         <div>
-          <h1 id="audit-log-heading">Audit log</h1>
+          {embedded ? (
+            <h2 id="audit-log-heading" className="admin-subsection-title">
+              Audit log
+            </h2>
+          ) : (
+            <h1 id="audit-log-heading">Audit log</h1>
+          )}
           <p className="auth-lede">{retentionCopy}</p>
         </div>
 
@@ -272,27 +246,29 @@ export function AuditLogView({
           className="ui-btn ui-btn-secondary ui-btn-md audit-export-link"
         >
           <span className="ui-btn-icon" aria-hidden="true">
-            <DownloadIcon />
+            <LuDownload />
           </span>
           <span className="ui-btn-label">Export CSV</span>
         </a>
       </header>
 
-      <nav className="audit-settings-subnav" aria-label="Settings pages">
-        {AUDIT_SETTINGS_SUBNAV_ITEMS.map((item) => {
-          const isActive = item.id === "audit";
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive ? "page" : undefined}
-              className={`audit-settings-subnav-link ${isActive ? "is-active" : ""}`.trim()}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
+      {!embedded && (
+        <nav className="audit-settings-subnav" aria-label="Settings pages">
+          {AUDIT_SETTINGS_SUBNAV_ITEMS.map((item) => {
+            const isActive = item.id === "audit";
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`audit-settings-subnav-link ${isActive ? "is-active" : ""}`.trim()}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       {error && (
         <Alert
@@ -538,7 +514,7 @@ export function AuditLogView({
                   <Button
                     variant="secondary"
                     size="sm"
-                    iconLeft={<CopyIcon />}
+                    iconLeft={<LuCopy aria-hidden="true" />}
                     onClick={() => void handleCopyEntry()}
                   >
                     {isCopied ? "Copied" : "Copy entry"}
@@ -562,6 +538,16 @@ export function AuditLogView({
           )}
         </aside>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="admin-settings-panel">{content}</div>;
+  }
+
+  return (
+    <section className="admin-page" aria-labelledby="audit-log-heading">
+      {content}
     </section>
   );
 }

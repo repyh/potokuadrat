@@ -266,7 +266,7 @@ describe("UsersManagementView, InviteUserDialog, and loading boundary markup", (
       }),
     );
 
-    expect(markup).toContain("Users &amp; roles");
+    expect(markup).toContain("Account Management");
     expect(markup).toContain("Invite user");
     expect(markup).toContain('href="/admin/settings"');
     expect(markup).toContain("Branding &amp; Settings");

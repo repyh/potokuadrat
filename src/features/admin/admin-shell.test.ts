@@ -30,7 +30,7 @@ describe("AdminShell", () => {
     expect(markup).toContain('data-role="admin"');
     expect(markup).toContain(">Admin<");
     expect(markup).toContain("admin@potokuadrat.local");
-    expect(markup).toContain("/admin/drive");
+    expect(markup).not.toContain("/admin/drive");
     expect(markup).toContain("/admin/settings");
   });
 
@@ -99,5 +99,25 @@ describe("AdminShell", () => {
     expect(markup).toContain("--brand-ground:");
     expect(markup).toContain("--brand-surface:");
     expect(markup).toContain("--brand-accent-ink:");
+  });
+
+  it("renders a skip link targeting the main admin workspace landmark", () => {
+    const markup = renderToStaticMarkup(
+      createElement(
+        AdminShell,
+        {
+          organizationName: "Atelier Kusuma",
+          userName: "Christopher",
+          userEmail: "admin@potokuadrat.local",
+          signOutAction: noopSignOut,
+        },
+        createElement("div", null, "Overview body"),
+      ),
+    );
+
+    expect(markup).toContain('href="#admin-main-content"');
+    expect(markup).toContain('id="admin-main-content"');
+    expect(markup).toContain('class="admin-spine-icon"');
+    expect(markup).not.toContain("admin-spine-marker");
   });
 });

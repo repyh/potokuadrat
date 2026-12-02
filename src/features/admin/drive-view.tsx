@@ -19,21 +19,13 @@ import {
 import { extractDriveFolderId } from "./drive-folder";
 import { formatCount, formatRelative } from "./format";
 
-export interface DriveLimitsView {
-  indexMaxDepth: number;
-  concurrency: number;
-  cacheMaxBytes: number;
-  cacheMaxFiles: number;
-  evictionPolicy: string;
-}
-
 export interface DriveViewProps {
   status: DriveStatus;
   serviceAccountEmail: string | null;
   folders: DriveFolderOption[];
   foldersError: string | null;
-  limits: DriveLimitsView;
   now: number;
+  embedded?: boolean;
 }
 
 const SOURCE_LABELS: Record<DriveFolderOption["source"], string> = {
@@ -42,22 +34,13 @@ const SOURCE_LABELS: Record<DriveFolderOption["source"], string> = {
   pasted: "Pasted",
 };
 
-function formatByteCap(bytes: number): string {
-  const gb = bytes / 1024 ** 3;
-  if (gb >= 1) {
-    return `${gb % 1 === 0 ? gb.toFixed(0) : gb.toFixed(1)} GB`;
-  }
-  const mb = bytes / 1024 ** 2;
-  return `${Math.round(mb)} MB`;
-}
-
 export function DriveView({
   status: initialStatus,
   serviceAccountEmail,
   folders: initialFolders,
   foldersError: initialFoldersError,
-  limits,
   now,
+  embedded = false,
 }: DriveViewProps) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
@@ -187,27 +170,29 @@ export function DriveView({
     );
   };
 
-  return (
-    <section className="admin-page" aria-labelledby="drive-heading">
-      <header className="admin-page-header">
-        <div>
-          <h1 id="drive-heading">Drive</h1>
-          <p className="auth-lede">
-            Read-only Google Drive connection, shared folders, Shared Drives, and indexing limits.
-          </p>
-        </div>
+  const content = (
+    <>
+      {!embedded && (
+        <header className="admin-page-header">
+          <div>
+            <h1 id="drive-heading">Drive</h1>
+            <p className="auth-lede">
+              Read-only Google Drive connection, shared folders, Shared Drives, and indexing limits.
+            </p>
+          </div>
 
-        <div className="specimen-inline-cluster">
-          <Button
-            variant="secondary"
-            size="md"
-            loading={rechecking}
-            onClick={() => void handleRecheck()}
-          >
-            Re-check connection
-          </Button>
-        </div>
-      </header>
+          <div className="specimen-inline-cluster">
+            <Button
+              variant="secondary"
+              size="md"
+              loading={rechecking}
+              onClick={() => void handleRecheck()}
+            >
+              Re-check connection
+            </Button>
+          </div>
+        </header>
+      )}
 
       {feedback && (
         <Alert
@@ -219,10 +204,11 @@ export function DriveView({
         </Alert>
       )}
 
-      <Fieldset
-        legend="Service account"
-        description="Share Google Drive folders with the service account in read-only (Viewer) mode."
-      >
+      <div className="admin-settings-sections">
+        <Fieldset
+          legend="Google Drive"
+          description="Share Google Drive folders with the service account in read-only (Viewer) mode."
+        >
         <Alert tone={statusTone} title={statusTitle}>
           <div className="admin-dialog-stack">
             <span>{status.message}</span>
@@ -244,11 +230,23 @@ export function DriveView({
             </span>
           </div>
 
-          {serviceAccountEmail && (
-            <Button variant="secondary" size="sm" onClick={() => void handleCopyEmail()}>
-              {copiedEmail ? "Copied" : "Copy email"}
-            </Button>
-          )}
+          <div className="specimen-inline-cluster">
+            {embedded && (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={rechecking}
+                onClick={() => void handleRecheck()}
+              >
+                Re-check connection
+              </Button>
+            )}
+            {serviceAccountEmail && (
+              <Button variant="secondary" size="sm" onClick={() => void handleCopyEmail()}>
+                {copiedEmail ? "Copied" : "Copy email"}
+              </Button>
+            )}
+          </div>
         </div>
       </Fieldset>
 
@@ -307,39 +305,17 @@ export function DriveView({
           </Field>
         </form>
       </Fieldset>
+      </div>
+    </>
+  );
 
-      <Fieldset
-        legend="Indexing & cache limits"
-        description="Read-only environment limits governing folder traversal and disk thumbnail storage."
-      >
-        <div className="admin-metrics is-four">
-          <article className="admin-metric">
-            <span className="admin-metric-label">Recursion depth</span>
-            <strong className="admin-metric-value">{formatCount(limits.indexMaxDepth)}</strong>
-            <span className="admin-metric-note">Nested folder levels</span>
-          </article>
+  if (embedded) {
+    return content;
+  }
 
-          <article className="admin-metric">
-            <span className="admin-metric-label">Drive concurrency</span>
-            <strong className="admin-metric-value">{formatCount(limits.concurrency)}</strong>
-            <span className="admin-metric-note">Parallel downloads</span>
-          </article>
-
-          <article className="admin-metric">
-            <span className="admin-metric-label">Thumb cache cap</span>
-            <strong className="admin-metric-value">{formatByteCap(limits.cacheMaxBytes)}</strong>
-            <span className="admin-metric-note">
-              Up to {formatCount(limits.cacheMaxFiles)} files
-            </span>
-          </article>
-
-          <article className="admin-metric">
-            <span className="admin-metric-label">Cache eviction</span>
-            <strong className="admin-metric-value">{limits.evictionPolicy}</strong>
-            <span className="admin-metric-note">Automatic cleanup</span>
-          </article>
-        </div>
-      </Fieldset>
+  return (
+    <section className="admin-page" aria-labelledby="drive-heading">
+      {content}
     </section>
   );
 }

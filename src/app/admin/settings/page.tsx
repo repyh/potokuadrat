@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 
 import { SettingsForm } from "@/features/admin/settings-form";
+import { getAuditRetentionMonths } from "@/server/audit/retention";
+import { getAuditService } from "@/server/audit/runtime";
 import { requireAdmin } from "@/server/auth/session";
-import { loadServiceAccount } from "@/server/drive/config";
-import { checkDriveStatus } from "@/server/drive/status";
+import { getDriveOverview } from "@/server/drive/overview";
+import { isSmtpConfigured } from "@/server/mail/config";
 import { getOrganizationService } from "@/server/organizations/runtime";
+import { getTeamService } from "@/server/team/runtime";
 
 export const metadata: Metadata = {
   title: "Settings",
@@ -13,39 +16,56 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-async function resolveServiceAccountEmail(): Promise<string | null> {
-  const keyFile = process.env.GOOGLE_DRIVE_KEY_FILE?.trim();
-  if (!keyFile) {
-    return null;
-  }
+const VALID_TABS = new Set([
+  "general",
+  "account",
+  "integrations",
+  "account-management",
+  "audit-log",
+]);
 
-  try {
-    const account = await loadServiceAccount(keyFile);
-    return account.client_email;
-  } catch {
-    return null;
-  }
-}
-
-export default async function AdminSettingsPage() {
+export default async function AdminSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   await connection();
-  const session = await requireAdmin();
-  const [initialSettings, driveStatus, serviceAccountEmail] = await Promise.all([
+  const [session, params] = await Promise.all([requireAdmin(), searchParams]);
+  const [initialSettings, driveOverview, teamOverview, auditPage] = await Promise.all([
     getOrganizationService().get(),
-    checkDriveStatus(),
-    resolveServiceAccountEmail(),
+    getDriveOverview(),
+    getTeamService().overview(),
+    getAuditService().query({ range: "30d", page: 1, limit: 25 }),
   ]);
+
+  const initialTab = params.tab && VALID_TABS.has(params.tab) ? params.tab : "general";
+  const auditRetentionMonths = process.env.AUDIT_RETENTION_MONTHS?.trim()
+    ? getAuditRetentionMonths()
+    : initialSettings.analyticsRetentionMonths;
+
+  const now = new Date().getTime();
 
   return (
     <SettingsForm
       initialSettings={initialSettings}
-      driveStatus={driveStatus}
-      serviceAccountEmail={serviceAccountEmail}
+      driveStatus={driveOverview.status}
+      serviceAccountEmail={driveOverview.serviceAccountEmail}
       currentUser={{
         name: session.user.name,
         email: session.user.email,
         role: session.user.role,
       }}
+      initialTab={initialTab}
+      driveOverview={{
+        folders: driveOverview.folders,
+        foldersError: driveOverview.foldersError,
+      }}
+      teamOverview={teamOverview}
+      currentUserId={session.user.id}
+      smtpConfigured={isSmtpConfigured()}
+      auditPage={auditPage}
+      auditRetentionMonths={auditRetentionMonths}
+      now={now}
     />
   );
 }
