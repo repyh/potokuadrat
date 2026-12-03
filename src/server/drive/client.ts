@@ -155,16 +155,24 @@ function numberOrNull(value: number | undefined): number | null {
 }
 
 /**
- * Drive reports the stored pixel dimensions and the clockwise rotation needed to display
- * the image separately (`imageMediaMetadata.rotation`). A phone portrait shot is therefore
- * 6000x4000 with `rotation: 90`, so quarter turns swap the axes to match what viewers show.
+ * Drive reports the stored pixel dimensions and the rotation needed to display the image
+ * separately (`imageMediaMetadata.rotation`). A phone portrait shot is therefore 6000x4000
+ * with a quarter turn, so odd rotations swap the axes to match what viewers show.
+ *
+ * Drive returns the number of clockwise 90 degree turns (0-3), but older API docs described
+ * the same field in degrees, so multiples of 90 are normalised too.
  */
+function isQuarterTurn(rotation: number | undefined): boolean {
+  const value = Math.abs(rotation ?? 0);
+  const turns = value > 3 ? Math.round(value / 90) : value;
+  return turns % 2 === 1;
+}
+
 function uprightDimensions(metadata: RawDriveFile["imageMediaMetadata"]): {
   width: number | undefined;
   height: number | undefined;
 } {
-  const quarterTurn = Math.abs(metadata?.rotation ?? 0) % 180 === 90;
-  return quarterTurn
+  return isQuarterTurn(metadata?.rotation)
     ? { width: metadata?.height, height: metadata?.width }
     : { width: metadata?.width, height: metadata?.height };
 }

@@ -255,12 +255,11 @@ describe("imageMediaMetadata rotation", () => {
     return { width: photo?.width ?? null, height: photo?.height ?? null };
   }
 
-  it("swaps the axes for quarter turns, including negative rotations", async () => {
+  it("swaps the axes for odd quarter turns, as Drive reports them", async () => {
     const stored = { width: 6000, height: 4000 };
 
-    expect(await dimsFor({ ...stored, rotation: 90 })).toEqual({ width: 4000, height: 6000 });
-    expect(await dimsFor({ ...stored, rotation: 270 })).toEqual({ width: 4000, height: 6000 });
-    expect(await dimsFor({ ...stored, rotation: -90 })).toEqual({ width: 4000, height: 6000 });
+    expect(await dimsFor({ ...stored, rotation: 1 })).toEqual({ width: 4000, height: 6000 });
+    expect(await dimsFor({ ...stored, rotation: 3 })).toEqual({ width: 4000, height: 6000 });
   });
 
   it("keeps the reported axes when no turn is needed", async () => {
@@ -268,8 +267,17 @@ describe("imageMediaMetadata rotation", () => {
 
     expect(await dimsFor(stored)).toEqual(stored);
     expect(await dimsFor({ ...stored, rotation: 0 })).toEqual(stored);
-    expect(await dimsFor({ ...stored, rotation: 180 })).toEqual(stored);
+    expect(await dimsFor({ ...stored, rotation: 2 })).toEqual(stored);
     expect(await dimsFor(null)).toEqual({ width: null, height: null });
+  });
+
+  it("normalises the degree values older Drive docs described", async () => {
+    const stored = { width: 6000, height: 4000 };
+
+    expect(await dimsFor({ ...stored, rotation: 90 })).toEqual({ width: 4000, height: 6000 });
+    expect(await dimsFor({ ...stored, rotation: 270 })).toEqual({ width: 4000, height: 6000 });
+    expect(await dimsFor({ ...stored, rotation: -90 })).toEqual({ width: 4000, height: 6000 });
+    expect(await dimsFor({ ...stored, rotation: 180 })).toEqual(stored);
   });
 
   it("asks Drive for the rotation field", async () => {
