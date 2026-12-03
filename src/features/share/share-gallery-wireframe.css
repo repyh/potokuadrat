@@ -764,6 +764,11 @@
     scrollbar-width: none;
     gap: 6px;
     padding-bottom: 2px;
+    /* Stretch does not pin this row to the toolbar's content box: as a flex item
+       its used width comes from the nowrap content (four chips plus gaps), so the
+       row grew past the viewport and overflow-x never engaged. max-width is what
+       makes the row scroll its chips instead of widening the document. */
+    max-width: 100%;
   }
 
   .share-c2-toolbar .share-filter-row::-webkit-scrollbar {
