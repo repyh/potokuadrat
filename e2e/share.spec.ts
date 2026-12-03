@@ -263,7 +263,7 @@ test.describe("password share", () => {
     // No photo tile may render before the password is accepted.
     await expect(page.getByRole("button", { name: /^Open .*\.jpe?g$/i })).toHaveCount(0);
 
-    await page.getByPlaceholder("Enter password").fill("seed-pass-123");
+    await page.getByLabel("Password", { exact: true }).fill("seed-pass-123");
     await page.getByRole("button", { name: "Unlock album" }).click();
 
     // The gate swaps in the gallery once the route handler accepts the password.
@@ -280,7 +280,7 @@ test.describe("password share", () => {
   test("rejects a wrong password and keeps the gallery closed", async ({ page }) => {
     await page.goto("/s/seed-password");
 
-    await page.getByPlaceholder("Enter password").fill("not-the-password");
+    await page.getByLabel("Password", { exact: true }).fill("not-the-password");
     await page.getByRole("button", { name: "Unlock album" }).click();
 
     await expect(
