@@ -1176,17 +1176,19 @@ export function ShareGallery({
               )
             }
             disabled={album.photoCount === 0}
+            iconRight={
+              <svg viewBox="0 0 16 16" fill="none" className="share-topbar-arrow" aria-hidden="true">
+                <path
+                  d="M8 2.75v7.5m0 0L5 7.25M8 10.25l3-3M3.25 12.75h9.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            }
           >
-            <span>Download</span>
-            <svg viewBox="0 0 16 16" fill="none" className="share-topbar-arrow" aria-hidden="true">
-              <path
-                d="M8 2.75v7.5m0 0L5 7.25M8 10.25l3-3M3.25 12.75h9.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            Download
           </Button>
         )}
       </div>
