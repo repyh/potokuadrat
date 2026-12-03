@@ -596,7 +596,7 @@ export function AlbumDetailView({
                 id="detail-paste-folder"
                 value={pastedFolderInput}
                 onChange={(e) => setPastedFolderInput(e.target.value)}
-                placeholder="https://drive.google.com/drive/folders/..."
+                placeholder="https://drive.google.com/drive/folders/…"
               />
               <Button
                 type="button"

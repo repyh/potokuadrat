@@ -573,7 +573,11 @@ export function ShareDetailView({
                 type="password"
                 value={password}
                 disabled={savingAccess}
-                placeholder={share.mode === "password" ? "Enter new password to rotate" : "At least 8 characters"}
+                placeholder={
+                  share.mode === "password"
+                    ? "Enter new password to rotate"
+                    : "Create a share password"
+                }
                 onChange={(event) => setPassword(event.target.value)}
               />
             </Field>

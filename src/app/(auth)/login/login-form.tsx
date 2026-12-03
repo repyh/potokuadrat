@@ -25,7 +25,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
           name="email"
           type="email"
           autoComplete="email"
-          placeholder="you@studio.com"
+          placeholder="you@example.com"
           defaultValue={state.fields?.email}
           required
           disabled={pending}

@@ -215,7 +215,7 @@ export function InviteUserDialog({
               id="invite-user-email"
               type="email"
               autoComplete="email"
-              placeholder="name@studio.com"
+              placeholder="name@example.com"
               value={email}
               invalid={fieldError !== null}
               disabled={submitting}

@@ -149,7 +149,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
             id="organizationName"
             name="organizationName"
             autoComplete="organization"
-            placeholder="Organization"
+            placeholder="e.g. Studio or business name"
             value={orgName}
             onChange={(event) => setOrgName(event.target.value)}
             required
@@ -162,7 +162,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
             id="name"
             name="name"
             autoComplete="name"
-            placeholder="Your name"
+            placeholder="First and last name"
             defaultValue={state.fields?.name}
             required
             disabled={pending}
@@ -176,7 +176,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
           name="email"
           type="email"
           autoComplete="email"
-          placeholder="you@studio.com"
+          placeholder="you@example.com"
           defaultValue={state.fields?.email}
           required
           disabled={pending}
@@ -190,7 +190,7 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
           type="password"
           revealPassword
           autoComplete="new-password"
-          placeholder="At least 12 characters"
+          placeholder="Create a password"
           minLength={12}
           required
           disabled={pending}

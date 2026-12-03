@@ -210,7 +210,7 @@ export function SharePhotoPicker({
             type="search"
             className="admin-media-search"
             aria-label="Search photos by filename"
-            placeholder="Search filename…"
+            placeholder="Search filename"
             value={query}
             disabled={disabled}
             onChange={(event) => {

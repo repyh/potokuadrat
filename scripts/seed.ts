@@ -50,7 +50,7 @@ async function ensureOrganization() {
 
   const [created] = await db
     .insert(organizations)
-    .values({ name: "Atelier Kusuma", title: "Atelier Kusuma" })
+    .values({ name: "Demo Studio", title: "Demo Studio" })
     .returning();
   return created;
 }

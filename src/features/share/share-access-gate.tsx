@@ -343,7 +343,7 @@ export function ShareAccessGate({
               required
               disabled={submitting}
               invalid={Boolean(error)}
-              placeholder="Enter password"
+              placeholder="Enter gallery password"
             />
           </Field>
 
