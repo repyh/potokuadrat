@@ -128,3 +128,104 @@ jobs:
 
       - name: Integration tests
         run: npm run test:integration
+
+  # Browser journeys. Separate from `integration` on purpose: this job needs a
+  # seeded database, a production build, and Chromium, none of which the vitest
+  # suites use. It waits only on `integration`; the static, build, and unit jobs
+  # run in parallel with it, so a broken type does not hold up the browser queue.
+  #
+  # The suite drives `node .next/standalone/server.js` assembled the way
+  # Dockerfile does, not `next dev`. Playwright's config owns the build and the
+  # server; the job only supplies the environment they share.
+  #
+  # Every value below has to agree with `webServer` in playwright.config.ts or
+  # the sign-in redirect fails while the server itself looks healthy:
+  # - the config puts the server on E2E_PORT (3100) at HOSTNAME=127.0.0.1, so
+  #   BETTER_AUTH_URL must name that exact origin. Leaving it at :3000 makes
+  #   Better Auth redirect to a port nothing listens on.
+  # - `loadEnv` finds no .env.local/.env on a runner, so the config falls back to
+  #   the inherited process environment. That is what makes these job-level `env`
+  #   values reach both the test process and the server.
+  e2e:
+    name: E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: integration
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: potokuadrat
+          POSTGRES_PASSWORD: potokuadrat
+          POSTGRES_DB: potokuadrat_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U potokuadrat -d potokuadrat_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://potokuadrat:potokuadrat@localhost:5432/potokuadrat_e2e
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-tests-000000
+      BETTER_AUTH_URL: http://127.0.0.1:3100
+      APP_URL: http://127.0.0.1:3100
+      # The seed otherwise downloads 72 Unsplash crops to warm the thumbnail
+      # cache. That is a network dependency inside a test job, and the media is
+      # unreachable from a production build anyway (`isSeedMedia()` is gated on
+      # NODE_ENV !== "production"), so warming it buys nothing here.
+      SEED_SKIP_MEDIA: "1"
+      # Keep Playwright's own bookkeeping off the timing-sensitive paths.
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Chromium is ~130 MB. Keying the cache on the resolved Playwright version
+      # means a dependency bump invalidates it instead of silently reusing a
+      # browser the new version cannot drive.
+      - name: Resolve Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+
+      # `--with-deps` installs the OS libraries Chromium needs; skip it on a cache
+      # hit but still run it, because the cache only holds the browser binary.
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Seed the database
+        run: npm run db:seed
+
+      # No E2E_SEED_MEDIA: that flag opts into bitmap assertions, which cannot
+      # pass against a production build. The ZIP test skips itself for the same
+      # reason, so a green run is 24 passed + 1 skipped.
+      - name: Run Playwright
+        run: npm run test:e2e
+
+      # Traces, video, and screenshots are retain-on-failure: on a red run these
+      # are the only way to see which frame broke.
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -306,6 +306,13 @@ test.describe("share access states", () => {
     await expect(page.getByText("PRIVATE GALLERY", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Open .*\.jpe?g$/i })).toHaveCount(0);
     await expect(page.locator('a[href="/"]')).toHaveCount(0);
+
+    // The gate opens on the invited-email step (#115); the manual token field
+    // is one toggle away. Assert both, so a regression that drops the token
+    // path entirely cannot hide behind a passing heading check.
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await page.getByRole("button", { name: /Paste access token/i }).click();
+    await expect(page.getByLabel("Invitation token")).toBeVisible();
   });
 
   test("redeems a magic-link token and reveals the gallery", async ({ page }) => {
@@ -316,6 +323,9 @@ test.describe("share access states", () => {
     await reseedMagicToken(token);
 
     await page.goto("/s/seed-magic");
+    // The magic gate opens on the invited-email step, so the manual token field
+    // has to be revealed before it renders at all.
+    await page.getByRole("button", { name: /Paste access token/i }).click();
     await page.getByPlaceholder("Paste invitation token").fill(token);
     await page.getByRole("button", { name: "Open folio" }).click();
 

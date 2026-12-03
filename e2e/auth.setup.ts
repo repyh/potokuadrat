@@ -16,7 +16,11 @@ setup("authenticate as the seeded admin", async ({ page }) => {
   await page.goto("/login");
 
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
-  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  // The password field now renders a "Show password" reveal button that carries
+  // aria-label="Show password". A bare getByLabel("Password") matches both the
+  // input and that button and throws a strict-mode violation, so the role is
+  // pinned to textbox.
+  await page.getByRole("textbox", { name: "Password" }).fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
 
   // The login page redirects an already-authenticated admin, and loginAction

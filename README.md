@@ -103,6 +103,14 @@ npm run test:e2e
 
 Seeded placeholder media (`seed-photo-*`) is disabled in production builds, so bitmap and ZIP assertions run only with `E2E_SEED_MEDIA=1` against a dev server. Reports are saved to `playwright-report/` and `test-results/`.
 
+CI runs the same suite as its own job after the integration tests, with `npm ci` and
+a `postgres:16-alpine` service. Two differences from a local run, both deliberate:
+`SEED_SKIP_MEDIA=1` skips the Unsplash warm-up (the images are unreachable from a
+production build anyway), and `BETTER_AUTH_URL`/`APP_URL` point at
+`http://127.0.0.1:3100` to match the port `webServer` starts on. A local run needs
+no such override because the config reads `.env.local`. Failure artifacts are
+uploaded as `playwright-report` for seven days.
+
 ## Tech Stack
 
 - **Application:** Next.js 16 (App Router, Turbopack), React 19, TypeScript 5
