@@ -1,9 +1,8 @@
 # QA Findings — Responsive and cross-browser coverage (#26)
 
-Scope: `e2e/responsive.spec.ts`, `playwright.config.ts`, and the browser install
-step in `.github/workflows/ci.yml`.
-No changes to `src/**`. Stacked on the #96 branch because the CI job it extends
-lives there.
+Scope: `e2e/responsive.spec.ts`, `playwright.config.ts`, the browser install step
+in `.github/workflows/ci.yml`, the README install line, and one CSS declaration
+under `src/features/share/`. Stacked on #96, whose CI job this extends.
 
 ---
 
@@ -63,36 +62,34 @@ the caller before trusting the result.
 
 ---
 
-## 4. Defect found: horizontal overflow on the phone gallery
+## 4. Defect found and fixed: horizontal overflow on the phone gallery
 
-Reproducible at 390px on `/s/<slug>` in all three engines.
+At 390px on `/s/<slug>`, measured on the production build in Chromium:
 
 ```
-documentElement.scrollWidth = 396
+documentElement.scrollWidth = 415
 documentElement.clientWidth  = 390
 ```
 
-Measured chain:
+`.share-filter-row` measured 399px — its own nowrap content, four chips
+(69 + 101 + 118 + 93) plus three 6px gaps — starting at x=16, so its right edge
+landed at 415. The row is a flex item of a column toolbar and stretch did not pin
+it to the toolbar's 358px content box: the row took its max-content width, so its
+own `overflow-x: auto` never engaged (`scrollWidth === clientWidth === 399`). The
+last chip was clipped, and because `body { overflow-x: hidden }`
+(`globals.css:53`) propagates to the viewport, it could not be scrolled to.
 
-| Element | left | right | width | overflow-x |
-| --- | --- | --- | --- | --- |
-| `.share-filter-row` | 16 | **396** | 380 | `auto` |
-| `.share-toolbar` | 0 | 390 | 390 | `visible` |
-| `.share-c2-page` | 0 | 390 | 390 | `visible` |
+`min-width: 0` on the row changed nothing. `max-width: 100%` does: the row drops
+to 358px inside the toolbar, the chips scroll within it, and the document returns
+to 390px. Fixed in `src/features/share/share-gallery-wireframe.css` (the <=760px
+block), with the reason in a comment.
 
-`.share-filter-row` starts at x=16 inside a toolbar that already balances its
-`margin: 0 -16px` with `padding: 0 16px`. Its usable width is `390 - 16 = 374`
-but it computes to 380, pushing the right edge to 396 — **6px wider than the
-document**.
+The spec is held to 1px at every viewport now; the phone tolerance is gone.
 
-Effect: the page scrolls horizontally by 6px on a phone. Visually minor; it
-breaks the "zero horizontal overflow" criterion and makes any full-bleed layout
-measure inconsistent.
-
-**Not fixed here.** `.css` under `src/features/**` is FE ownership. The test
-records the defect and tolerates exactly 6px at phone width only, with the cause
-named in a comment. Every other viewport is held to 1px. When FE fixes it, the
-tolerance should be deleted, not raised.
+Recorded because the first write-up got this wrong: it blamed the toolbar's
+`margin: 0 -16px` / `padding: 0 16px` balance and a 374px usable width, and read
+6px. The row was never constrained at all, and the overflow was 25px. The numbers
+above are the measured production build.
 
 ---
 
@@ -130,7 +127,8 @@ bump.
 
 ## Not covered by this work
 
-- No `src/**` edits.
+- The only `src/**` change is the `max-width` on `.share-filter-row`; no behaviour,
+  data, or contract changed.
 - Visual regression (pixel diffing) is not attempted.
 - Routes still without browser-level coverage: `/admin/settings/users`,
   `/admin/settings/audit`, `/admin/shares/new`, `/admin/shares/[id]`,

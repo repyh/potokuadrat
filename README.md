@@ -95,7 +95,7 @@ Compose starts `postgres`, runs database migrations once in the `migrate` servic
 Playwright runs against a real PostgreSQL instance and starts the production build on port 3100 unless `E2E_BASE_URL` is set:
 
 ```bash
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 npm run db:migrate
 npm run db:seed
 npm run test:e2e

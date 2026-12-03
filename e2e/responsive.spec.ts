@@ -47,13 +47,10 @@ function galleryTiles(page: Page) {
  * A page wider than its viewport means something is overflowing horizontally —
  * the exact failure a responsive audit exists to catch.
  *
- * `tolerance` exists because of one measured, known defect rather than caution
- * fatigue: the mobile filter chip row overflows by 6px at 390px
- * (`.share-filter-row` is 380px wide starting at x=16 inside a toolbar whose
- * negative margin is already balanced by its padding, so the row's right edge
- * lands at 396 while the document is 390). Reported as a finding, not fixed here
- * — that is FE's file. The tolerance keeps this suite honest about the rest of
- * the page instead of silently accepting any amount of overflow.
+ * The 1px allowance is subpixel rounding, not a tolerated defect. The phone
+ * filter row used to overflow here by 25px; it is fixed in
+ * `share-gallery-wireframe.css` (`max-width: 100%` on the row), so this holds
+ * every viewport to the same bar.
  */
 async function expectNoHorizontalOverflow(page: Page, tolerance = 1): Promise<void> {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({
@@ -87,9 +84,7 @@ test.describe("client gallery responsive layout", () => {
         `first tile starts below the fold at y=${box!.y} (viewport ${viewport.height})`,
       ).toBeLessThan(viewport.height);
 
-      // Tolerance 8 for the known 6px filter-row overflow at phone width; the
-      // other viewports get the strict 1px check. See expectNoHorizontalOverflow.
-      await expectNoHorizontalOverflow(page, viewport.width === 390 ? 8 : 1);
+      await expectNoHorizontalOverflow(page);
     });
 
     test(`${viewport.label} resolves ${viewport.columns} masonry columns at ${viewport.width}px`, async ({
@@ -129,7 +124,9 @@ test.describe("client gallery responsive layout", () => {
 
     // And it must survive a scroll without leaving the viewport.
     await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(300);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(0);
 
     const afterScroll = await bar.boundingBox();
     expect(afterScroll, "bar left the DOM on scroll").not.toBeNull();
@@ -159,6 +156,7 @@ test.describe("client gallery responsive layout", () => {
 
     const tiles = galleryTiles(page);
     const firstName = (await tiles.first().getAttribute("aria-label"))?.replace(/^Open /, "");
+    expect(firstName, "first tile has no accessible name to compare against").toBeTruthy();
     await tiles.first().click();
 
     // The dialog is located WITHOUT its accessible name. The name is the photo
@@ -217,6 +215,7 @@ test.describe("client gallery responsive layout", () => {
       expect(count).toBeGreaterThan(2);
 
       const firstName = (await tiles.first().getAttribute("aria-label"))?.replace(/^Open /, "");
+      expect(firstName, "first tile has no accessible name to compare against").toBeTruthy();
       await tiles.first().click();
 
       // Located without the accessible name: the name IS the photo title, so a
