@@ -41,7 +41,7 @@ describe("buildContentSecurityPolicy", () => {
     expect(directives.get("default-src")).toEqual(["'self'"]);
     expect(directives.get("script-src")).toEqual(["'self'", "'unsafe-inline'"]);
     expect(directives.get("style-src")).toEqual(["'self'", "'unsafe-inline'"]);
-    expect(directives.get("img-src")).toEqual(["'self'", "data:"]);
+    expect(directives.get("img-src")).toEqual(["'self'", "data:", "blob:"]);
     expect(directives.get("font-src")).toEqual(["'self'"]);
     expect(directives.get("connect-src")).toEqual(["'self'"]);
     expect(directives.get("frame-src")).toEqual(["'none'"]);
@@ -68,7 +68,7 @@ describe("buildContentSecurityPolicy", () => {
       "'unsafe-inline'",
       "'unsafe-eval'",
     ]);
-    expect(directives.get("img-src")).toEqual(["'self'", "data:"]);
+    expect(directives.get("img-src")).toEqual(["'self'", "data:", "blob:"]);
     expect(directives.get("font-src")).toEqual(["'self'"]);
   });
 });
@@ -132,6 +132,7 @@ describe("next.config.ts security headers wiring", () => {
     expect(parseCsp(prodMap.get("content-security-policy")!).get("img-src")).toEqual([
       "'self'",
       "data:",
+      "blob:",
     ]);
 
     vi.stubEnv("NODE_ENV", "development");

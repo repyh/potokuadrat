@@ -1,11 +1,28 @@
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/server", () => ({ connection: async () => {} }));
+vi.mock("@/server/organizations/brand", () => ({
+  getOrganizationBrand: async () => ({
+    name: "Atelier",
+    title: "Atelier Kusuma",
+    logo: null,
+    accent: "#2e6bc4",
+  }),
+}));
 
 import ShareLoading from "./loading";
 
 describe("guest folio loading boundary", () => {
-  const markup = renderToStaticMarkup(createElement(ShareLoading));
+  let markup = "";
+
+  beforeAll(async () => {
+    markup = renderToStaticMarkup(await ShareLoading());
+  });
+
+  it("inherits the organization accent palette while the folio loads", () => {
+    expect(markup).toContain("--brand-accent:#2e6bc4");
+  });
 
   it("matches the C2 dark top navbar and gallery toolbar chrome", () => {
     expect(markup).toContain("share-c2-frame");

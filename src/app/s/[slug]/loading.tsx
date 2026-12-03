@@ -1,11 +1,31 @@
+import type { CSSProperties } from "react";
+import { connection } from "next/server";
+
+import { toBrandCssVars } from "@/contracts/branding";
 import { Skeleton } from "@/components/ui";
 import { ShareGridSkeleton } from "@/features/share/share-grid-skeleton";
+import { getOrganizationBrand } from "@/server/organizations/brand";
 
 import "@/features/share/share-gallery-wireframe.css";
 
-export default function ShareLoading() {
+export const instant = false;
+
+export default async function ShareLoading() {
+  // The loaded folio paints its accent-derived palette inline; the loading
+  // boundary has no route params, so it inherits the organization accent to
+  // avoid falling back to the default green palette for a differently themed
+  // studio.
+  await connection();
+  const brand = await getOrganizationBrand();
+  const brandStyle = toBrandCssVars(brand?.accent ?? null) as CSSProperties | undefined;
+
   return (
-    <main className="folio-frame share-c2-frame" aria-busy="true" aria-label="Loading folio">
+    <main
+      className="folio-frame share-c2-frame"
+      style={brandStyle}
+      aria-busy="true"
+      aria-label="Loading folio"
+    >
       <div className="share-c2-shell">
         <header className="share-topbar">
           <div className="share-topbar-inner">

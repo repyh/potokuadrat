@@ -58,7 +58,9 @@ function extractLogoFile(formData: FormData): File | null {
   if (!(entry instanceof File)) {
     return null;
   }
-  if (entry.size === 0 && entry.name.trim().length === 0) {
+  // An untouched file input is serialized by the server-action client as a
+  // zero-byte File named "undefined" with type application/octet-stream.
+  if (entry.size === 0) {
     return null;
   }
   return entry;
@@ -143,10 +145,18 @@ export async function setupAction(
     }
 
     const dir = brandingDir();
-    await mkdir(dir, { recursive: true });
-    writtenLogoFilePath = path.join(/*turbopackIgnore: true*/ dir, filename);
-    const buffer = Buffer.from(await logoFile.arrayBuffer());
-    await writeFile(/*turbopackIgnore: true*/ writtenLogoFilePath, buffer);
+    try {
+      await mkdir(dir, { recursive: true });
+      writtenLogoFilePath = path.join(/*turbopackIgnore: true*/ dir, filename);
+      const buffer = Buffer.from(await logoFile.arrayBuffer());
+      await writeFile(/*turbopackIgnore: true*/ writtenLogoFilePath, buffer);
+    } catch (error) {
+      console.error("[setup] logo write failed:", error);
+      return {
+        error: "Could not store the logo file. Try again.",
+        fields: rawFields,
+      };
+    }
     logoPath = candidatePath;
   }
 

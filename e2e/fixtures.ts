@@ -67,7 +67,7 @@ export function expectSecurityHeaders(headers: Record<string, string>): void {
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("base-uri 'self'");
   expect(csp).toContain("form-action 'self'");
-  expect(csp).toMatch(/img-src 'self' data:(?:;|$)/);
+  expect(csp).toMatch(/img-src 'self' data: blob:(?:;|$)/);
   expect(csp).toContain("font-src 'self'");
   expect(csp).not.toMatch(/img-src[^;]*https?:/i);
 }
