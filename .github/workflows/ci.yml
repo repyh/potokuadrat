@@ -201,10 +201,15 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
 
-      # `--with-deps` installs the OS libraries Chromium needs; skip it on a cache
-      # hit but still run it, because the cache only holds the browser binary.
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # `--with-deps` installs the OS libraries each engine needs. All three are
+      # installed because the responsive spec runs on Chromium, Firefox, and
+      # WebKit: a layout that survives Chromium can still break in WebKit, which
+      # is the entire premise of that coverage.
+      #
+      # The cache key includes the Playwright version, so a dependency bump
+      # re-downloads instead of silently reusing an incompatible browser build.
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Apply migrations
         run: npm run db:migrate
