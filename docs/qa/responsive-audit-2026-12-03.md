@@ -2,7 +2,7 @@
 
 Scope: `e2e/responsive.spec.ts`, `playwright.config.ts`, the browser install step
 in `.github/workflows/ci.yml`, the README install line, and one CSS declaration
-under `src/features/share/`. Stacked on #96, whose CI job this extends.
+under `src/features/share/`. Builds on the `e2e` CI job added in #96.
 
 ---
 
