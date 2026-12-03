@@ -357,7 +357,7 @@ export function AlbumMediaWorkspace({
                 type="search"
                 className="admin-media-search"
                 aria-label="Search photos by filename"
-                placeholder="Search filename…"
+                placeholder="Search filename"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);

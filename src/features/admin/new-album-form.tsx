@@ -173,7 +173,7 @@ export function NewAlbumForm({
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 disabled={submitting}
-                placeholder="Autumn Wedding — Kusuma"
+                placeholder="e.g. Client gallery"
                 required
               />
             </Field>

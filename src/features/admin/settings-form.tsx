@@ -477,7 +477,7 @@ export function SettingsForm({
                               maxLength={120}
                               onChange={(e) => setTitle(e.target.value)}
                               disabled={saving}
-                              placeholder="Atelier Kusuma"
+                              placeholder="Your studio name"
                             />
                           </Field>
                         </div>

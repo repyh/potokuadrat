@@ -516,7 +516,7 @@ export function NewShareForm({
                 value={password}
                 disabled={submitting}
                 invalid={Boolean(errors.password)}
-                placeholder="At least 8 characters"
+                placeholder="Create a share password"
                 onChange={(event) => {
                   setPassword(event.target.value);
                   setErrors((prev) => ({ ...prev, password: undefined }));
