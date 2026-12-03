@@ -122,6 +122,7 @@ interface RawDriveFile {
     width?: number;
     height?: number;
     time?: string;
+    rotation?: number;
   } | null;
 }
 
@@ -147,19 +148,35 @@ interface SharedDrivePage {
 }
 
 const FILE_FIELDS =
-  "id,name,mimeType,size,modifiedTime,thumbnailLink,imageMediaMetadata(width,height,time)";
+  "id,name,mimeType,size,modifiedTime,thumbnailLink,imageMediaMetadata(width,height,time,rotation)";
 
 function numberOrNull(value: number | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/**
+ * Drive reports the stored pixel dimensions and the clockwise rotation needed to display
+ * the image separately (`imageMediaMetadata.rotation`). A phone portrait shot is therefore
+ * 6000x4000 with `rotation: 90`, so quarter turns swap the axes to match what viewers show.
+ */
+function uprightDimensions(metadata: RawDriveFile["imageMediaMetadata"]): {
+  width: number | undefined;
+  height: number | undefined;
+} {
+  const quarterTurn = Math.abs(metadata?.rotation ?? 0) % 180 === 90;
+  return quarterTurn
+    ? { width: metadata?.height, height: metadata?.width }
+    : { width: metadata?.width, height: metadata?.height };
+}
+
 function toPhoto(file: RawDriveFile): DrivePhoto {
+  const { width, height } = uprightDimensions(file.imageMediaMetadata);
   return {
     id: file.id as string,
     name: file.name as string,
     mimeType: file.mimeType ?? null,
-    width: numberOrNull(file.imageMediaMetadata?.width),
-    height: numberOrNull(file.imageMediaMetadata?.height),
+    width: numberOrNull(width),
+    height: numberOrNull(height),
     bytes: file.size ? Number(file.size) : null,
     modifiedTime: file.modifiedTime ?? null,
     takenAt: file.imageMediaMetadata?.time ?? null,

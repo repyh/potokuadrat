@@ -230,6 +230,61 @@ describe("listImages", () => {
   });
 });
 
+describe("imageMediaMetadata rotation", () => {
+  function handlerWith(metadata: Record<string, unknown> | null): Handler {
+    return (url) => {
+      if (url.hostname === "oauth2.googleapis.com") {
+        return tokenResponse();
+      }
+      return json({
+        files: [
+          {
+            id: "fileRot00001",
+            name: "PORTRAIT.jpg",
+            mimeType: "image/jpeg",
+            imageMediaMetadata: metadata,
+          },
+        ],
+      });
+    };
+  }
+
+  async function dimsFor(metadata: Record<string, unknown> | null) {
+    const { client } = makeClient(handlerWith(metadata));
+    const [photo] = await client.listImages("rootfolder01");
+    return { width: photo?.width ?? null, height: photo?.height ?? null };
+  }
+
+  it("swaps the axes for quarter turns, including negative rotations", async () => {
+    const stored = { width: 6000, height: 4000 };
+
+    expect(await dimsFor({ ...stored, rotation: 90 })).toEqual({ width: 4000, height: 6000 });
+    expect(await dimsFor({ ...stored, rotation: 270 })).toEqual({ width: 4000, height: 6000 });
+    expect(await dimsFor({ ...stored, rotation: -90 })).toEqual({ width: 4000, height: 6000 });
+  });
+
+  it("keeps the reported axes when no turn is needed", async () => {
+    const stored = { width: 6000, height: 4000 };
+
+    expect(await dimsFor(stored)).toEqual(stored);
+    expect(await dimsFor({ ...stored, rotation: 0 })).toEqual(stored);
+    expect(await dimsFor({ ...stored, rotation: 180 })).toEqual(stored);
+    expect(await dimsFor(null)).toEqual({ width: null, height: null });
+  });
+
+  it("asks Drive for the rotation field", async () => {
+    const { client, calls } = makeClient(handlerWith({ width: 6000, height: 4000 }));
+
+    await client.listImages("rootfolder01");
+
+    expect(
+      calls.some((call) =>
+        decodeURIComponent(call).includes("imageMediaMetadata(width,height,time,rotation)"),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("fetchThumbnail", () => {
   const photo = { id: "fileA0000001", thumbnailLink: "https://lh3.example/a=s220" };
   const jpeg = buildJpeg();
