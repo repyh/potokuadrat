@@ -46,6 +46,7 @@ export function getTeamService(): TeamService {
         invitedByName: event.invitedByName,
         invitedByEmail: event.invitedByEmail,
         organizationName: org?.title?.trim() || org?.name?.trim() || null,
+        accent: org?.accent ?? null,
         expiresAt: event.expiresAt,
         invitationId: event.invitationId,
       });

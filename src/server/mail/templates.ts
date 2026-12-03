@@ -1,3 +1,5 @@
+import { deriveBrandPalette } from "@/contracts/branding";
+
 export interface MailMessage {
   to: string;
   subject: string;
@@ -5,7 +7,12 @@ export interface MailMessage {
   html: string;
 }
 
-export interface MagicLinkEmailInput {
+interface MailAccentInput {
+  /** Organization or resolved share accent; invalid values fall back to the default palette. */
+  accent?: string | null;
+}
+
+export interface MagicLinkEmailInput extends MailAccentInput {
   to: string;
   url: string;
   albumTitle?: string | null;
@@ -13,7 +20,7 @@ export interface MagicLinkEmailInput {
   expiresAt?: string | null;
 }
 
-export interface ShareEmailInput {
+export interface ShareEmailInput extends MailAccentInput {
   to: string;
   url: string;
   albumTitle: string;
@@ -22,7 +29,7 @@ export interface ShareEmailInput {
   expiresAt?: string | null;
 }
 
-export interface InviteEmailInput {
+export interface InviteEmailInput extends MailAccentInput {
   to: string;
   inviteUrl: string;
   role: string;
@@ -30,6 +37,47 @@ export interface InviteEmailInput {
   invitedByEmail?: string | null;
   organizationName?: string | null;
   expiresAt?: string | null;
+}
+
+interface MailPalette {
+  accent: string;
+  accentInk: string;
+  accentBorder: string;
+  ink: string;
+  quiet: string;
+  line: string;
+  ground: string;
+  paper: string;
+}
+
+/** Matches the shipped Balanced Folio palette when no valid accent is set. */
+const DEFAULT_MAIL_PALETTE: MailPalette = {
+  accent: "#183c34",
+  accentInk: "#f8f8f0",
+  accentBorder: "#183c34",
+  ink: "#183c34",
+  quiet: "#50675d",
+  line: "#c6d0c3",
+  ground: "#e9eee2",
+  paper: "#f8f8f0",
+};
+
+function resolveMailPalette(accent: string | null | undefined): MailPalette {
+  const derived = accent?.trim() ? deriveBrandPalette(accent) : null;
+  if (!derived) {
+    return DEFAULT_MAIL_PALETTE;
+  }
+
+  return {
+    accent: derived.accent,
+    accentInk: derived.accentInk,
+    accentBorder: derived.accentBorder,
+    ink: derived.ink,
+    quiet: derived.quiet,
+    line: derived.line,
+    ground: derived.ground,
+    paper: derived.paper,
+  };
 }
 
 const HTML_ESCAPES: Record<string, string> = {
@@ -68,29 +116,31 @@ function renderHtmlLayout(params: {
   ctaLabel: string;
   ctaUrl: string;
   footerLines: string[];
+  accent?: string | null;
 }): string {
+  const palette = resolveMailPalette(params.accent);
   const escapedUrl = escapeHtml(params.ctaUrl);
   const noteBlock = params.note
-    ? `<p style="margin:0 0 20px;padding-left:12px;border-left:2px solid #c6d0c3;color:#50675d;font-size:15px;line-height:1.6;">${escapeHtml(params.note)}</p>`
+    ? `<p style="margin:0 0 20px;padding-left:12px;border-left:2px solid ${palette.line};color:${palette.quiet};font-size:15px;line-height:1.6;">${escapeHtml(params.note)}</p>`
     : "";
   const footerHtml = params.footerLines
     .map(
       (line) =>
-        `<p style="margin:0 0 8px;color:#50675d;font-size:13px;line-height:1.5;">${escapeHtml(line)}</p>`,
+        `<p style="margin:0 0 8px;color:${palette.quiet};font-size:13px;line-height:1.5;">${escapeHtml(line)}</p>`,
     )
     .join("");
 
   return [
     "<!doctype html>",
     '<html lang="en">',
-    '<body style="margin:0;padding:24px;background-color:#e9eee2;font-family:Arial,Helvetica,sans-serif;color:#183c34;">',
-    '<div style="max-width:560px;margin:0 auto;background-color:#f8f8f0;border:1px solid #c6d0c3;padding:32px;">',
-    `<p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#50675d;">${escapeHtml(params.eyebrow)}</p>`,
-    `<h1 style="margin:0 0 16px;font-family:Georgia,serif;font-weight:400;font-size:26px;line-height:1.15;color:#183c34;">${escapeHtml(params.heading)}</h1>`,
-    `<p style="margin:0 0 20px;color:#183c34;font-size:15px;line-height:1.6;">${escapeHtml(params.intro)}</p>`,
+    `<body style="margin:0;padding:24px;background-color:${palette.ground};font-family:Arial,Helvetica,sans-serif;color:${palette.ink};">`,
+    `<div style="max-width:560px;margin:0 auto;background-color:${palette.paper};border:1px solid ${palette.line};border-top:4px solid ${palette.accent};padding:32px;">`,
+    `<p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${palette.quiet};">${escapeHtml(params.eyebrow)}</p>`,
+    `<h1 style="margin:0 0 16px;font-family:Georgia,serif;font-weight:400;font-size:26px;line-height:1.15;color:${palette.ink};">${escapeHtml(params.heading)}</h1>`,
+    `<p style="margin:0 0 20px;color:${palette.ink};font-size:15px;line-height:1.6;">${escapeHtml(params.intro)}</p>`,
     noteBlock,
-    `<p style="margin:0 0 24px;"><a href="${escapedUrl}" style="display:inline-block;padding:12px 20px;background-color:#183c34;color:#f8f8f0;border:1px solid #183c34;text-decoration:none;font-size:14px;font-weight:700;">${escapeHtml(params.ctaLabel)}</a></p>`,
-    `<p style="margin:0 0 20px;padding-top:16px;border-top:1px solid #c6d0c3;color:#50675d;font-size:12px;line-height:1.5;word-break:break-all;">Or open this link directly:<br/><a href="${escapedUrl}" style="color:#183c34;">${escapedUrl}</a></p>`,
+    `<p style="margin:0 0 24px;"><a href="${escapedUrl}" style="display:inline-block;padding:12px 20px;background-color:${palette.accent};color:${palette.accentInk};border:1px solid ${palette.accentBorder};text-decoration:none;font-size:14px;font-weight:700;">${escapeHtml(params.ctaLabel)}</a></p>`,
+    `<p style="margin:0 0 20px;padding-top:16px;border-top:1px solid ${palette.line};color:${palette.quiet};font-size:12px;line-height:1.5;word-break:break-all;">Or open this link directly:<br/><a href="${escapedUrl}" style="color:${palette.ink};">${escapedUrl}</a></p>`,
     footerHtml,
     "</div>",
     "</body>",
@@ -139,6 +189,7 @@ export function buildMagicLinkEmail(input: MagicLinkEmailInput): MailMessage {
       ctaLabel: "Open gallery",
       ctaUrl: input.url,
       footerLines,
+      accent: input.accent,
     }),
   };
 }
@@ -179,6 +230,7 @@ export function buildShareEmail(input: ShareEmailInput): MailMessage {
       ctaLabel: "View gallery",
       ctaUrl: input.url,
       footerLines,
+      accent: input.accent,
     }),
   };
 }
@@ -219,6 +271,7 @@ export function buildInviteEmail(input: InviteEmailInput): MailMessage {
       ctaLabel: "Accept invitation",
       ctaUrl: input.inviteUrl,
       footerLines,
+      accent: input.accent,
     }),
   };
 }
