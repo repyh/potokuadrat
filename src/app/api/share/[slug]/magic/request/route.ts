@@ -5,6 +5,7 @@ import { enqueueSendMagicLink } from "@/server/jobs";
 import { getAppBaseUrl, isSmtpConfigured } from "@/server/mail/config";
 import { redactMailError } from "@/server/mail/redact";
 import { accessErrorMessage, isShareUnavailable, statusForAccess } from "@/server/shares/access";
+import { resolveEffectiveBranding } from "@/server/shares/branding";
 import { isShareActive } from "@/server/shares/policy";
 import {
   clientKey,
@@ -100,6 +101,11 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
   );
 
   if (recipient) {
+    const branding = resolveEffectiveBranding({
+      share: share.shareBranding,
+      album: share.albumBranding,
+      organization: { accent: share.organizationAccent ?? null },
+    });
     try {
       await enqueueSendMagicLink({
         to: recipient.email,
@@ -107,6 +113,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
         albumTitle: share.albumTitle,
         photographerName: share.photographerName,
         expiresAt: expiresAt.toISOString(),
+        accent: branding.accent,
         shareId: share.id,
         recipientId: recipient.id,
       });

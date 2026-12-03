@@ -13,7 +13,6 @@ import { LuCheck, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
 
 import {
   ACCENT_PRESETS,
-  BRAND_INK_HEX,
   checkAccentContrast,
   deriveBrandPalette,
   isHexColor,
@@ -213,7 +212,10 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
                     backgroundColor: preset.hex,
                     color: presetCheck.recommendedForeground,
                   }}
-                  onClick={() => setAccent(preset.hex)}
+                  onClick={() => {
+                    setAccent(preset.hex);
+                    setCustomOpen(false);
+                  }}
                   disabled={pending}
                   aria-label={`${preset.label} (${preset.hex})`}
                   aria-pressed={isActive}
@@ -239,64 +241,56 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
             </button>
           </div>
 
-          <div className="setup-custom-picker">
-            <div className="setup-custom-row">
-              <input
-                type="color"
-                className="setup-color-native"
-                aria-label="Pick custom accent color"
-                value={isHexColor(trimmedAccent) ? trimmedAccent : DEFAULT_ACCENT}
-                onChange={(event) => {
-                  setCustomOpen(true);
-                  setAccent(event.target.value.toLowerCase());
-                }}
-                disabled={pending}
-              />
+          <input type="hidden" name="accent" value={accent} />
 
-              <div className="setup-hex-field">
-                <span className="setup-hex-label" aria-hidden="true">
-                  Custom hex
-                </span>
-                <Input
-                  id="accent"
-                  name="accent"
-                  className="setup-hex-input"
-                  value={accent}
+          {(customOpen || !matchedPreset) && (
+            <div className="setup-custom-picker">
+              <div className="setup-custom-row">
+                <input
+                  type="color"
+                  className="setup-color-native"
+                  aria-label="Pick custom accent color"
+                  value={isHexColor(trimmedAccent) ? trimmedAccent : DEFAULT_ACCENT}
                   onChange={(event) => {
                     setCustomOpen(true);
-                    setAccent(event.target.value);
+                    setAccent(event.target.value.toLowerCase());
                   }}
-                  placeholder="#d9ef63"
-                  invalid={hasAccentError}
                   disabled={pending}
                 />
+
+                <div className="setup-hex-field">
+                  <span className="setup-hex-label" aria-hidden="true">
+                    Custom hex
+                  </span>
+                  <Input
+                    id="accent"
+                    className="setup-hex-input"
+                    value={accent}
+                    onChange={(event) => {
+                      setCustomOpen(true);
+                      setAccent(event.target.value);
+                    }}
+                    placeholder="#d9ef63"
+                    invalid={hasAccentError}
+                    disabled={pending}
+                  />
+                </div>
               </div>
+
+              {trimmedAccent.length > 0 &&
+                (!contrast.valid ? (
+                  <p className="setup-contrast-status is-error" role="status">
+                    Use a six-digit hex color like #d9ef63.
+                  </p>
+                ) : !contrast.passes ? (
+                  <p className="setup-contrast-status is-error" role="status">
+                    Contrast too low ({formatRatio(contrast.contrastWithInk)} with ink,{" "}
+                    {formatRatio(contrast.contrastWithPaper)} against paper). Needs at least
+                    4.5:1.
+                  </p>
+                ) : null)}
             </div>
-
-            {trimmedAccent.length > 0 &&
-              (!contrast.valid ? (
-                <p className="setup-contrast-status is-error" role="status">
-                  Use a six-digit hex color like #d9ef63.
-                </p>
-              ) : !contrast.passes ? (
-                <p className="setup-contrast-status is-error" role="status">
-                  Contrast too low ({formatRatio(contrast.contrastWithInk)} with ink,{" "}
-                  {formatRatio(contrast.contrastWithPaper)} against paper). Needs at least 4.5:1.
-                </p>
-              ) : (
-                <p className="setup-contrast-status is-ok" role="status">
-                  Contrast OK ·{" "}
-                  {contrast.recommendedForeground === BRAND_INK_HEX
-                    ? `${formatRatio(contrast.contrastWithInk)} with ink`
-                    : `${formatRatio(contrast.contrastWithPaper)} against paper`}
-                </p>
-              ))}
-
-            <p className="setup-contrast-copy">
-              Presets are contrast-checked against the paper surface. A custom hex is checked
-              before saving.
-            </p>
-          </div>
+          )}
         </div>
       </Field>
 
@@ -374,10 +368,6 @@ export function SetupForm({ onAccentPreviewChange }: SetupFormProps = {}) {
       >
         Create installation
       </Button>
-
-      <p className="setup-smtp-note">
-        SMTP is configured with environment variables, not here.
-      </p>
     </form>
   );
 }

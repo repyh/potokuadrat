@@ -39,9 +39,10 @@ function resolveIsProduction(options?: SecurityHeadersOptions): boolean {
 /**
  * Builds the enforced Content-Security-Policy header value.
  *
- * - `img-src 'self' data:` matches upload-only local branding logos
- *   (`/api/branding/logo/...`) and same-origin thumbnails (`/s/:slug/thumb/...`)
- *   with zero external `https:` image origins.
+ * - `img-src 'self' data: blob:` matches upload-only local branding logos
+ *   (`/api/branding/logo/...`), same-origin thumbnails (`/s/:slug/thumb/...`),
+ *   and the client-side blob preview used before an upload is saved, with zero
+ *   external `https:` image origins.
  * - `font-src 'self'` serves self-hosted fonts (`/fonts/young-serif.ttf`) with
  *   no third-party CDN.
  * - `script-src` and `style-src` allow `'unsafe-inline'` so Next.js 16 App
@@ -60,7 +61,7 @@ export function buildContentSecurityPolicy(options?: SecurityHeadersOptions): st
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
     "font-src 'self'",
     "connect-src 'self'",
     "frame-src 'none'",

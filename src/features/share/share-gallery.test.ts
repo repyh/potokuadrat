@@ -355,6 +355,7 @@ describe("C2/C3 wireframe markup & zero-leak chrome", () => {
     expect(markup).toContain("Autumn Wedding");
     expect(markup).toContain("Elena Vance");
     expect(markup).toContain("Download all");
+    expect(markup).not.toContain("Downloads");
 
     // Gallery header & toolbar
     expect(markup).toContain("SHARED GALLERY");

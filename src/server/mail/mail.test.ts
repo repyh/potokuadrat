@@ -111,6 +111,31 @@ describe("mail templates", () => {
     expect(mail.html).toContain("Accept invitation");
   });
 
+  it("uses the resolved accent palette for the CTA and card rule", () => {
+    const mail = buildShareEmail({
+      to: "client@example.com",
+      url: "https://gallery.test/s/wedding",
+      albumTitle: "Autumn Wedding",
+      accent: "#2e6bc4",
+    });
+
+    expect(mail.html).toContain("background-color:#2e6bc4");
+    expect(mail.html).toContain("border-top:4px solid #2e6bc4");
+  });
+
+  it("falls back to the shipped palette for a missing or invalid accent", () => {
+    const mail = buildInviteEmail({
+      to: "member@example.com",
+      inviteUrl: "https://gallery.test/invite?token=inv",
+      role: "member",
+      accent: '"><script>alert(1)</script>',
+    });
+
+    expect(mail.html).not.toContain("<script>");
+    expect(mail.html).toContain("background-color:#183c34");
+    expect(mail.html).toContain("background-color:#f8f8f0");
+  });
+
   it("renders square-cornered Potokuadrat token styling without border-radius", () => {
     const messages = [
       buildMagicLinkEmail({

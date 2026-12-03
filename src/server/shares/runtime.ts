@@ -7,6 +7,7 @@ import { getDb } from "@/server/db/client";
 import { enqueueSendMagicLink } from "@/server/jobs";
 import { getAppBaseUrl, isSmtpConfigured } from "@/server/mail/config";
 
+import { resolveEffectiveBranding } from "./branding";
 import type { ShareAdminRepository } from "./admin-repository";
 import { createDrizzleShareAdminRepository } from "./admin-repository";
 import type { ShareAdminService } from "./admin";
@@ -36,12 +37,20 @@ export function getShareAdminService(): ShareAdminService {
       }
 
       const share = await getShareRepository().findBySlug(slug).catch(() => null);
+      const accent = share
+        ? resolveEffectiveBranding({
+            share: share.shareBranding,
+            album: share.albumBranding,
+            organization: { accent: share.organizationAccent ?? null },
+          }).accent
+        : null;
       await enqueueSendMagicLink({
         to: link.email,
         url: link.url,
         albumTitle: share?.albumTitle ?? null,
         photographerName: share?.photographerName ?? null,
         expiresAt: link.expiresAt,
+        accent,
         shareId,
         recipientId: link.recipientId,
       });

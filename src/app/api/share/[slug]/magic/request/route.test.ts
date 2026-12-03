@@ -51,6 +51,7 @@ function makeShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
     photographerName: "Nadia",
     photoCount: 12,
     organizationStripMetadata: true,
+    organizationAccent: "#2e6bc4",
     ...overrides,
   };
 }
@@ -155,6 +156,7 @@ describe("POST /api/share/[slug]/magic/request", () => {
         url: expect.stringMatching(/^https:\/\/gallery\.test\/s\/magic-share\?token=/),
         albumTitle: "Harbour Light",
         photographerName: "Nadia",
+        accent: "#2e6bc4",
         shareId: "20000000-0000-4000-8000-000000000003",
         recipientId: "recipient-1",
       }),

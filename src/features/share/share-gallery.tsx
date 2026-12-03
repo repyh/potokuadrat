@@ -669,11 +669,8 @@ export function ShareGallery({
   const showDownloadCta = policy.allowDownload && policy.allowedQualities.length > 0;
   const activeError = fetchError ?? favoriteError;
   const totalSizeLabel = formatShareBytes(album.totalBytes);
-  const activeDestination: "photos" | "favorites" | "downloads" = downloadOpen
-    ? "downloads"
-    : filter === "favorites"
-      ? "favorites"
-      : "photos";
+  const activeDestination: "photos" | "favorites" =
+    filter === "favorites" ? "favorites" : "photos";
 
   const photoBytesById = useMemo(() => {
     const map: Record<string, number> = {};
@@ -806,19 +803,6 @@ export function ShareGallery({
                 <span>Favorites</span>
                 <span className="share-topbar-dest-count tabular-nums">{favoriteCount}</span>
               </button>
-
-              {showDownloadCta && (
-                <button
-                  type="button"
-                  aria-current={activeDestination === "downloads" ? "page" : undefined}
-                  onClick={() => handleOpenDownloadDialog("all")}
-                  disabled={album.photoCount === 0}
-                  className={`share-topbar-dest ${activeDestination === "downloads" ? "is-active" : ""}`.trim()}
-                >
-                  <span className="share-topbar-marker" aria-hidden="true" />
-                  <span>Downloads</span>
-                </button>
-              )}
             </nav>
 
             {showDownloadCta && (
@@ -828,22 +812,24 @@ export function ShareGallery({
                 className="share-topbar-download"
                 onClick={() => handleOpenDownloadDialog("all")}
                 disabled={album.photoCount === 0}
+                iconRight={
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    className="share-topbar-arrow"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3.25 8h9.5m0 0-3.5-3.5M12.75 8l-3.5 3.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                }
               >
-                <span>Download all</span>
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  className="share-topbar-arrow"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M3.25 8h9.5m0 0-3.5-3.5M12.75 8l-3.5 3.5"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                Download all
               </Button>
             )}
           </div>
@@ -1190,17 +1176,19 @@ export function ShareGallery({
               )
             }
             disabled={album.photoCount === 0}
+            iconRight={
+              <svg viewBox="0 0 16 16" fill="none" className="share-topbar-arrow" aria-hidden="true">
+                <path
+                  d="M8 2.75v7.5m0 0L5 7.25M8 10.25l3-3M3.25 12.75h9.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            }
           >
-            <span>Download</span>
-            <svg viewBox="0 0 16 16" fill="none" className="share-topbar-arrow" aria-hidden="true">
-              <path
-                d="M8 2.75v7.5m0 0L5 7.25M8 10.25l3-3M3.25 12.75h9.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            Download
           </Button>
         )}
       </div>

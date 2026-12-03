@@ -50,9 +50,17 @@ export async function POST(request: Request): Promise<Response> {
 
   const filename = `${randomUUID()}.${ext}`;
   const dir = brandingDir();
-  await mkdir(dir, { recursive: true });
-  const buffer = Buffer.from(await entry.arrayBuffer());
-  await writeFile(path.join(dir, filename), buffer);
+  try {
+    await mkdir(dir, { recursive: true });
+    const buffer = Buffer.from(await entry.arrayBuffer());
+    await writeFile(path.join(/*turbopackIgnore: true*/ dir, filename), buffer);
+  } catch (error) {
+    console.error("[admin] logo write failed:", error);
+    return Response.json(
+      { error: "Could not store the logo file. Check the server's branding directory." },
+      { status: 500 },
+    );
+  }
 
   return Response.json({ url: `/api/branding/logo/${filename}` }, { status: 201 });
 }

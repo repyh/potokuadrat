@@ -379,5 +379,22 @@ describe("ShareDetailView & SettingsForm rendered markup (O14 & O8)", () => {
     expect(markup).toContain("EXIF &amp; GPS metadata will remain in thumbnails");
     expect(markup).toContain("GPS coordinates");
     expect(markup).toContain("View audit log");
+
+    // Custom accent uses a swatch button; its picker stays collapsed for presets.
+    expect(markup).toContain("Custom hex color");
+    expect(markup).not.toContain("settings-custom-picker");
+  });
+
+  it("opens the custom accent picker when the saved accent is not a preset", () => {
+    const markup = renderToStaticMarkup(
+      createElement(SettingsForm, {
+        initialSettings: sampleSettings({ accent: "#123abc" }),
+        driveStatus: sampleDriveStatus(),
+        currentUser: { name: "Christopher", email: "admin@potokuadrat.local", role: "admin" },
+      }),
+    );
+
+    expect(markup).toContain("settings-custom-picker");
+    expect(markup).toContain('value="#123abc"');
   });
 });
