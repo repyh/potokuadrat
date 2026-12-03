@@ -260,6 +260,12 @@
   align-items: center;
 }
 
+.settings-custom-picker {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
 .settings-accent-picker {
   width: 40px;
   height: 40px;

@@ -230,6 +230,13 @@ input[type="color"]:focus-visible {
   flex: 0 0 auto;
 }
 
+.brand-accent-custom-icon {
+  width: 13px;
+  height: 13px;
+  display: block;
+  flex: 0 0 auto;
+}
+
 .brand-accent-preview {
   width: 36px;
   height: 36px;

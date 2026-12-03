@@ -3,6 +3,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { LuSlidersHorizontal } from "react-icons/lu";
 
 import type { AuditLogPage } from "@/contracts/audit";
 import type { DriveFolderOption, DriveStatus, OrganizationSettings } from "@/contracts/admin";
@@ -90,6 +91,7 @@ export function SettingsForm({
   const [name, setName] = useState(initialSettings.name);
   const [title, setTitle] = useState(initialSettings.title ?? "");
   const [accent, setAccent] = useState(initialSettings.accent ?? "");
+  const [customAccentOpen, setCustomAccentOpen] = useState(false);
   const [logo, setLogo] = useState(initialSettings.logo ?? "");
   const [stripMetadata, setStripMetadata] = useState(initialSettings.stripMetadata);
   const [footerEnabled, setFooterEnabled] = useState(initialSettings.footerEnabled);
@@ -121,6 +123,11 @@ export function SettingsForm({
   const previewLogo = hasLocalLogo ? trimmedLogo : null;
 
   const trimmedAccent = accent.trim();
+  const matchedAccentPreset = ACCENT_PRESETS.find(
+    (preset) => preset.hex === trimmedAccent.toLowerCase(),
+  );
+  const showCustomAccent =
+    customAccentOpen || (trimmedAccent.length > 0 && !matchedAccentPreset);
   const effectiveAccentHex = isValidHexColor(trimmedAccent)
     ? trimmedAccent.toLowerCase()
     : DEFAULT_BRAND_ACCENT_HEX;
@@ -479,50 +486,10 @@ export function SettingsForm({
                           htmlFor="org-accent"
                           label="Accent color"
                           optionalLabel="Optional"
-                          hint="Pick a curated swatch or enter any 6-digit hex color (#rrggbb)."
+                          hint="Pick a curated swatch or open Custom for any 6-digit hex color (#rrggbb)."
                           error={accentError ?? undefined}
                         >
                           <div className="admin-dialog-stack">
-                            <div className="settings-accent-input-row">
-                              <input
-                                type="color"
-                                className="settings-accent-picker"
-                                aria-label="Pick organization accent color"
-                                value={effectiveAccentHex}
-                                disabled={saving}
-                                onChange={(e) => {
-                                  setAccent(e.target.value);
-                                  setAccentError(null);
-                                }}
-                              />
-                              <Input
-                                id="org-accent"
-                                value={accent}
-                                maxLength={7}
-                                invalid={Boolean(accentError)}
-                                onChange={(e) => {
-                                  setAccent(e.target.value);
-                                  setAccentError(null);
-                                }}
-                                disabled={saving}
-                                placeholder={DEFAULT_BRAND_ACCENT_HEX}
-                              />
-                              {trimmedAccent && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={saving}
-                                  onClick={() => {
-                                    setAccent("");
-                                    setAccentError(null);
-                                  }}
-                                >
-                                  Clear
-                                </Button>
-                              )}
-                            </div>
-
                             <div
                               className="brand-accent-presets"
                               role="group"
@@ -542,6 +509,7 @@ export function SettingsForm({
                                     onClick={() => {
                                       setAccent(preset.hex);
                                       setAccentError(null);
+                                      setCustomAccentOpen(false);
                                     }}
                                     disabled={saving}
                                     title={`${preset.label} (${preset.hex})`}
@@ -555,7 +523,69 @@ export function SettingsForm({
                                   </button>
                                 );
                               })}
+
+                              <button
+                                type="button"
+                                aria-pressed={showCustomAccent}
+                                aria-expanded={showCustomAccent}
+                                aria-label="Custom hex color"
+                                className={`brand-accent-swatch brand-accent-custom ${
+                                  showCustomAccent ? "is-active" : ""
+                                }`.trim()}
+                                onClick={() => setCustomAccentOpen((open) => !open)}
+                                disabled={saving}
+                                title="Custom hex color"
+                              >
+                                <LuSlidersHorizontal
+                                  className="brand-accent-custom-icon"
+                                  aria-hidden="true"
+                                />
+                                <span>Custom</span>
+                              </button>
                             </div>
+
+                            {showCustomAccent && (
+                              <div className="settings-accent-input-row settings-custom-picker">
+                                <input
+                                  type="color"
+                                  className="settings-accent-picker"
+                                  aria-label="Pick organization accent color"
+                                  value={effectiveAccentHex}
+                                  disabled={saving}
+                                  onChange={(e) => {
+                                    setAccent(e.target.value);
+                                    setAccentError(null);
+                                  }}
+                                />
+                                <Input
+                                  id="org-accent"
+                                  value={accent}
+                                  maxLength={7}
+                                  invalid={Boolean(accentError)}
+                                  onChange={(e) => {
+                                    setAccent(e.target.value);
+                                    setAccentError(null);
+                                  }}
+                                  disabled={saving}
+                                  placeholder={DEFAULT_BRAND_ACCENT_HEX}
+                                />
+                                {trimmedAccent && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={saving}
+                                    onClick={() => {
+                                      setAccent("");
+                                      setAccentError(null);
+                                      setCustomAccentOpen(false);
+                                    }}
+                                  >
+                                    Clear
+                                  </Button>
+                                )}
+                              </div>
+                            )}
 
                             {contrastReport ? (
                               <div
